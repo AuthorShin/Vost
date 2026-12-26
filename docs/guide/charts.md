@@ -6,6 +6,12 @@
 
 A candlestick chart with a volume pane, drawn with TradingView's open-source lightweight-charts. Drag to pan and use the wheel or pinch to zoom. Right-click the chart for its menu, which has "Add alert at" the price you clicked ([Alerts](alerts.md)).
 
+## In the OpenMarket theme
+
+With the OpenMarket theme picked in [Settings](getting-started.md#the-settings-popup) the chart wears the theme's own look: a slightly lighter ground than the page, faint grid and pane edges, a grey crosshair with dark labels, the High and Low labels in the same dark grey, and a legend set in Barlow Semi Condensed (smaller on a phone). Switching theme repaints all of it at once, drawings included, and Classic looks exactly as before.
+
+![The chart, an indicator legend and a trend line in the OpenMarket theme](../evidence/theme/theme-openmarket-chart-detail-desktop.png)
+
 ## Legend
 
 The one-line legend at the top of the chart shows the symbol, the open, high, low and close under the crosshair, the change and the volume, coloured by direction. Under it, every indicator drawn on the price pane (Volume included) has its own row, and the indicator panes below the chart have their own legends (see [Indicator legend rows](#indicator-legend-rows)).
@@ -24,11 +30,11 @@ A new pane opens at a modest height, so the candles keep most of the chart. Drag
 
 Each indicator has a row in the chart's legend: its name and inputs (`EMA 200`, `BB 20, 2`, or a Pine title with its input values), then each plot's value in the plot's colour at the crosshair bar (the last bar with the crosshair away, `-` where there is no value). Rows for the price pane sit under the one-line legend in list order; an RSI, MACD or Pine pane keeps its own legend at the top of its pane.
 
-Hover a row (or tap it on a touch screen) to show its buttons: the eye (**Hide** or **Show**), the gear (**Settings**, which opens the [settings dialog](#indicator-settings)), `{}` (**Source code**, Pine scripts only, which opens the Pine editor on that script), the bin (**Remove**) and `...`, a menu with Settings..., Source code..., Hide or Show and Remove. Escape, a click outside or a choice closes the menu. Double-click the name to open the settings.
+Hover a row (or tap it on a touch screen) to show its buttons: the eye (**Hide** or **Show**), the gear (**Settings**, which opens the [settings dialog](#indicator-settings)), `{}` (**Source code**, Pine scripts only, which opens the Pine editor on that script), the bin (**Remove**) and `...`, a menu with Settings..., Source code..., Hide or Show and Remove. Escape, a click outside or a choice closes the menu. Double-click the name to open the settings. On an RSI, MACD or Pine pane the buttons stay shown while the mouse is anywhere over the pane's legend, gaps between the name and the values included, so you can move straight to them.
 
 A hidden indicator keeps its row, dimmed, with `-` for its values, so you can show it again. An RSI, MACD or Pine pane that is hidden has no pane any more, so its dimmed row is listed with the price pane's rows. An indicator turned off for the current timeframe kind has no row. A Pine script that is still running or failed to run shows its name and no values.
 
-Only the rows themselves take clicks: dragging the chart, drawing and zooming work as before everywhere else, including right below the rows.
+Only the rows and the pane legends themselves take clicks (a pane's legend box is only as wide as its content): dragging the chart, drawing and zooming work as before everywhere else, including right below the rows and to the right of a pane's legend.
 
 ![The Volume and SMA 20 rows under the chart legend](../evidence/indicator-legend/indicator-legend-rows-desktop.png)
 

@@ -45,6 +45,14 @@ export const IndicatorIcon = () => (
   </Svg>
 );
 
+export const ChatIcon = () => (
+  <Svg size={16}>
+    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    <path d="M8 8h8" />
+    <path d="M8 12h5" />
+  </Svg>
+);
+
 export const InboxIcon = () => (
   <Svg size={15}>
     <path d="M22 12h-6l-2 3h-4l-2-3H2" />
@@ -160,6 +168,13 @@ export const LayersIcon = () => (
   </Svg>
 );
 
+export const PanelRightIcon = () => (
+  <Svg size={16}>
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <path d="M15 3v18" />
+  </Svg>
+);
+
 export const HelpIcon = () => (
   <Svg size={16}>
     <circle cx="12" cy="12" r="10" />
@@ -172,5 +187,22 @@ export const GearIcon = () => (
   <Svg size={16}>
     <circle cx="12" cy="12" r="3" />
     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+  </Svg>
+);
+
+/** A generic person: the profile-style menu button of the OpenMarket top bar. */
+export const PersonIcon = () => (
+  <Svg size={16}>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" />
+  </Svg>
+);
+
+/** An alarm clock: the Alerts button of the OpenMarket toolbar (the bell there is the Inbox). */
+export const AlarmIcon = () => (
+  <Svg size={16}>
+    <circle cx="12" cy="13" r="7" />
+    <polyline points="12 10 12 13 14 15" />
+    <path d="M5 4 2 7M19 4l3 3" />
   </Svg>
 );

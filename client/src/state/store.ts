@@ -7,12 +7,13 @@
  */
 import { DEFAULT_BAR_POS, sanitizeBarPos, sanitizeCursorKind, sanitizeFavorites, sanitizeLastTool, type BarPos, type CursorKind } from '../lib/drawingRail';
 import { create } from 'zustand';
+import { DEFAULT_THEME_ID, isThemeId, setTheme as setActiveTheme } from '../lib/theme';
 import type { Dataset } from '../types';
 import { uid } from '../types';
 import { appendMessage, markAllRead, type InboxMessage, type MessageSeverity } from '../lib/messages';
 import { sourceBase } from '../../../shared/timeframes.ts';
 import { getProvider, providers, type SymbolSuggestion } from '../lib/providers';
-import { loadJson, saveJson, debounce, removeKey, flushStorage, onStorageOutage, takeMigrationNotice } from '../lib/storage';
+import { loadJson, saveJson, debounce, removeKey, flushStorage, onStorageOutage, onSettingChanged, takeMigrationNotice } from '../lib/storage';
 import { browserTimeZone, isValidTimeZone } from '../lib/time';
 import type { SyncChange } from '../lib/layoutSync';
 import { sanitizeTimeRange } from '../lib/timeRange';
@@ -102,18 +103,32 @@ interface Prefs {
   buildTimeframes?: boolean;
   historyLoading?: HistoryLoading;
   barCountdown?: boolean;
+  theme?: string;
   highLowLabels?: boolean;
   pineHigherBars?: 'forming' | 'finished';
   jobPlace?: JobSetting;
   customTimeframes?: Interval[];
+  /** The model the assistant was last set to. */
+  assistantModel?: string;
 }
 
 /** The sections of the right-hand side panel; one shows at a time. */
-export type SidePanelSection = 'watchlist' | 'data' | 'indicators' | 'objects';
-const SIDE_PANEL_SECTIONS: readonly SidePanelSection[] = ['watchlist', 'data', 'indicators', 'objects'];
+export type SidePanelSection = 'watchlist' | 'data' | 'indicators' | 'objects' | 'assistant';
+const SIDE_PANEL_SECTIONS: readonly SidePanelSection[] = ['watchlist', 'data', 'indicators', 'objects', 'assistant'];
 
 
 const PREFS_KEY = 'prefs.v1';
+
+/** A stored model name the server would take (at most 200 characters), else none. */
+const sanitizeModel = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 && v.length <= 200 ? v : null);
+
+/** A stored theme id as a known one; anything else is the default theme. */
+const sanitizeTheme = (v: unknown): string => (isThemeId(v) ? v : DEFAULT_THEME_ID);
+
+/** Applies the saved theme (registry and `data-theme`); the page calls it once storage is ready, before it mounts. */
+export function applyStoredTheme(): void {
+  setActiveTheme(sanitizeTheme(loadJson<Prefs>(PREFS_KEY, defaultPrefs).theme));
+}
 const DATASETS_KEY = 'datasets.v1';
 const MAX_PERSISTED_DATASETS_BYTES = 4_500_000;
 
@@ -226,12 +241,16 @@ export interface AppState {
   historyLoading: HistoryLoading;
   /** Show the time left in the last bar under the last price. */
   barCountdown: boolean;
+  /** The colour theme's id (a registered theme; `classic` when unknown). */
+  theme: string;
   /** Show High and Low labels on the price scale for the bars on screen. */
   highLowLabels: boolean;
   /** Pine: whether the live bar sees the forming higher-timeframe bar or only finished ones. */
   pineHigherBars: 'forming' | 'finished';
   /** Where backtests, optimizer runs and Monte Carlo runs run: in this tab or on the server. */
   jobPlace: JobSetting;
+  /** The model the assistant was last set to; null takes the server's default. */
+  assistantModel: string | null;
   /** Intervals the person added from the timeframe picker (canonical, at most 20; one list for the whole app). */
   customTimeframes: Interval[];
 
@@ -308,6 +327,8 @@ export interface AppState {
   setBuildTimeframes(v: boolean): void;
   setHistoryLoading(v: HistoryLoading): void;
   setBarCountdown(v: boolean): void;
+  /** Switches the colour theme now (charts, drawings and the editor repaint) and saves the choice. */
+  setTheme(id: string): void;
   setHighLowLabels(v: boolean): void;
   setPineHigherBars(v: 'forming' | 'finished'): void;
   setJobPlace(v: JobSetting): void;
@@ -323,6 +344,7 @@ export interface AppState {
   setPineWidth(px: number): void;
   setSidePanel(section: SidePanelSection): void;
   setSidePanelCollapsed(collapsed: boolean): void;
+  setAssistantModel(model: string): void;
   /** Sets the expanded dock height; the collapsed state is untouched. */
   setDockHeight(px: number): void;
   /** Opens the Pine editor pane with this indicator selected on the active chart. */
@@ -396,6 +418,8 @@ export const useStore = create<AppState>()((set, get) => {
       buildTimeframes: s.buildTimeframes,
       historyLoading: s.historyLoading,
       barCountdown: s.barCountdown,
+      theme: s.theme,
+      assistantModel: s.assistantModel ?? undefined,
       highLowLabels: s.highLowLabels,
       pineHigherBars: s.pineHigherBars,
       jobPlace: s.jobPlace,
@@ -434,6 +458,7 @@ export const useStore = create<AppState>()((set, get) => {
   };
 
   let stopOutageWatch: (() => void) | undefined;
+  let stopWatchlistWatch: (() => void) | undefined;
 
   const persistWatchlists = debounce(() => {
     wl.saveWatchlists(get().watchlists);
@@ -598,9 +623,11 @@ export const useStore = create<AppState>()((set, get) => {
     buildTimeframes: false,
     historyLoading: 'scroll',
     barCountdown: true,
+    theme: DEFAULT_THEME_ID,
     highLowLabels: true,
     pineHigherBars: 'forming',
     jobPlace: 'browser',
+    assistantModel: null,
     customTimeframes: [],
     charts: firstCharts,
     activeChartId: FIRST_CHART_ID,
@@ -708,10 +735,12 @@ export const useStore = create<AppState>()((set, get) => {
         buildTimeframes: prefs.buildTimeframes === true,
         historyLoading: prefs.historyLoading === 'all' ? 'all' : 'scroll',
         barCountdown: prefs.barCountdown !== false,
+        theme: sanitizeTheme(prefs.theme),
         highLowLabels: prefs.highLowLabels !== false,
         pineHigherBars: prefs.pineHigherBars === 'finished' ? 'finished' : 'forming',
         jobPlace: sanitizeJobSetting(prefs.jobPlace),
         customTimeframes: sanitizeCustomTimeframes(prefs.customTimeframes),
+        assistantModel: sanitizeModel(prefs.assistantModel),
         datasets: Array.isArray(datasets) ? datasets : [],
         ...fields,
       });
@@ -719,6 +748,11 @@ export const useStore = create<AppState>()((set, get) => {
       const saved = sl.loadSavedLayouts();
       if (saved) set({ savedLayouts: saved, layoutDirty: sl.isDirty(sl.currentEntry(saved), layoutSnapshot(get())) });
       else commitSaved(sl.seedFrom(layoutSnapshot(get())));
+      // Another tab or an AI app changed the watchlists. An edit still waiting to be saved here is kept: its save wins.
+      stopWatchlistWatch?.();
+      stopWatchlistWatch = onSettingChanged(wl.WATCHLISTS_KEY, () => {
+        if (!persistWatchlists.pending()) set({ watchlists: wl.loadWatchlists(providers) });
+      });
       for (const chart of Object.values(fields.charts)) void chart.getState().loadData();
     },
 
@@ -867,6 +901,13 @@ export const useStore = create<AppState>()((set, get) => {
       persistPrefs();
     },
 
+    setTheme(id) {
+      const next = sanitizeTheme(id);
+      setActiveTheme(next);
+      set({ theme: next });
+      persistPrefs();
+    },
+
     setHighLowLabels(v) {
       set({ highLowLabels: v !== false });
       persistPrefs();
@@ -995,6 +1036,11 @@ export const useStore = create<AppState>()((set, get) => {
     setSidePanel(section) {
       if (!SIDE_PANEL_SECTIONS.includes(section)) return;
       set({ sidePanel: section });
+      persistPrefs();
+    },
+
+    setAssistantModel(model) {
+      set({ assistantModel: sanitizeModel(model) });
       persistPrefs();
     },
 

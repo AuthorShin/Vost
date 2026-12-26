@@ -1,6 +1,6 @@
 {
   "name": "vost",
-  "version": "0.20.0",
+  "version": "0.26.0",
   "description": "Vost — a self-hosted, open-source TradingView alternative: charting, data from free public APIs or CSV files, and unlimited backtesting.",
   "type": "module",
   "license": "MIT",
@@ -41,6 +41,9 @@
     "@codemirror/merge": "^6.12.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/roboto-mono": "^5.3.1",
     "@lezer/highlight": "^1.2.5",
     "lightweight-charts": "^5.0.0",
     "papaparse": "^5.5.2",
@@ -51,6 +54,7 @@
   },
   "devDependencies": {
     "@callum/dev-system": "github:cbundy/dev-system#semver:0.x",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@types/node": "^24",
     "@types/papaparse": "^5.3.15",
     "@types/react": "^19.1.0",

@@ -1,6 +1,6 @@
 # Watchlist
 
-Open **Watchlist** from the icon rail at the right edge.
+Open **Watchlist** from the icon rail at the right edge (in the OpenMarket theme, from the **Watchlist** button or the **Panels** menu in the chart toolbar; see [The side panel](getting-started.md#the-side-panel)).
 
 ![The watchlist with quotes](../evidence/watchlist/watchlist-quotes-desktop.png)
 
@@ -31,3 +31,7 @@ The search box in the top bar lists a provider's symbols (browse the full list o
 ## Where it is saved
 
 Saved on the server, in its data folder, with your other settings.
+
+A change made in another tab, or by an AI app through [MCP](mcp.md#actions), shows at once, with no reload. The last save wins: an edit you make in the same moment replaces the other change.
+
+![A symbol added by an AI app](../evidence/watchlist/watchlist-added-by-mcp-desktop.png)

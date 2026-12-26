@@ -1,0 +1,1448 @@
+/* The OpenMarket theme: the measured tokens of docs/spikes/openmarket-theme/tokens.md. client/src/lib/theme.ts holds the same colours for the canvases; theme.test.ts fails if the two drift apart. */
+
+@font-face {
+  font-family: 'Vost Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/inter/files/inter-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Vost Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('@fontsource/inter/files/inter-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Vost Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/inter/files/inter-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Vost Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/inter/files/inter-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Vost Roboto Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/roboto-mono/files/roboto-mono-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Vost Roboto Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('@fontsource/roboto-mono/files/roboto-mono-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Vost Roboto Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/roboto-mono/files/roboto-mono-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Vost Roboto Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/roboto-mono/files/roboto-mono-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Vost Barlow Semi Condensed';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Vost Barlow Semi Condensed';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root[data-theme='openmarket'] {
+  --bg: #0f0f0f;
+  --bg-2: #161616;
+  --panel: #171717;
+  --panel-2: #1f1f1f;
+  --panel-3: #2e2e2e;
+  --border: #282828;
+  --border-2: #2e2e2e;
+  --border-3: #4a4a4a;
+  --text: #dbdbdb;
+  --muted: #9a9a9a;
+  --muted-2: #8a8a8a;
+  --accent: #e0e0e0;
+  --accent-2: #f2f2f2;
+  --green: #23d18b;
+  --red: #d9303e;
+  --amber: #e0af68;
+  --on-accent: #0f0f0f;
+  --accent-end: #d4d4d4;
+  --accent-hover: #ffffff;
+  --accent-hover-end: #e6e6e6;
+  --wash-rgb: 23, 23, 23;
+  --backdrop-rgb: 10, 10, 10;
+  --font-ui: 'Vost Inter', Inter, sans-serif;
+  --mono: 'Vost Roboto Mono', 'Roboto Mono', ui-monospace, monospace;
+  --font-legend: 'Vost Barlow Semi Condensed', 'Barlow Semi Condensed', sans-serif;
+  --menu-bg: #181818;
+  --floating: #161618;
+  --floating-border: #333333;
+  --shadow-floating: 0 4px 12px rgb(0 0 0 / 40%);
+  --shadow-dialog: 0 8px 24px rgb(0 0 0 / 48%);
+  --scrim: rgba(0, 0, 0, 0.5);
+  --hover: rgba(219, 219, 219, 0.07);
+  --active: rgba(219, 219, 219, 0.1);
+  --tooltip-bg: #3d3d3d;
+  --tooltip-ink: #f2f2f2;
+  --tooltip-title: #ffffff;
+  --input-bg: rgba(255, 255, 255, 0.03);
+  --input-border: #4a4a4a;
+  --input-border-hover: #707070;
+  --focus: #8c8c8c;
+  --primary-bg: #f2f2f2;
+  --primary-hover: #dbdbdb;
+  --primary-pressed: #c4c4c4;
+  --primary-ink: #0f0f0f;
+  --check-off-border: #8c8c8c;
+  --tab-rule: #f2f2f2;
+  --radius-lg: 12px;
+  --control-h: 34px;
+}
+
+/* controls: dialogs, menus, tooltips, toasts, form controls */
+
+/* dialogs */
+:root[data-theme='openmarket'] .modal-overlay {
+  background: var(--scrim);
+}
+
+:root[data-theme='openmarket'] .modal {
+  background: var(--panel-2);
+  border-color: var(--floating-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-dialog);
+}
+
+:root[data-theme='openmarket'] .modal-head {
+  border-bottom-color: var(--border-2);
+}
+
+:root[data-theme='openmarket'] .modal-foot {
+  background: var(--panel-2);
+  border-top-color: var(--border-2);
+}
+
+/* menus and popovers */
+:root[data-theme='openmarket'] .symbol-suggestions,
+:root[data-theme='openmarket'] .legend-menu,
+:root[data-theme='openmarket'] .drawing-flyout,
+:root[data-theme='openmarket'] .conn-pop,
+:root[data-theme='openmarket'] .zone-pop,
+:root[data-theme='openmarket'] .chart-range-panel,
+:root[data-theme='openmarket'] .topbar-more-pop,
+:root[data-theme='openmarket'] .chart-context-menu,
+:root[data-theme='openmarket'] .drawing-menu-pop,
+:root[data-theme='openmarket'] .layout-menu,
+:root[data-theme='openmarket'] .chart-switcher-menu,
+:root[data-theme='openmarket'] .lm-menu,
+:root[data-theme='openmarket'] .dt-popover,
+:root[data-theme='openmarket'] .ind-defaults-menu,
+:root[data-theme='openmarket'] .alert-popup {
+  background: var(--menu-bg);
+  border-top-color: var(--floating-border);
+  border-right-color: var(--floating-border);
+  border-bottom-color: var(--floating-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-floating);
+}
+
+:root[data-theme='openmarket'] .symbol-suggestions,
+:root[data-theme='openmarket'] .legend-menu,
+:root[data-theme='openmarket'] .drawing-flyout,
+:root[data-theme='openmarket'] .conn-pop,
+:root[data-theme='openmarket'] .zone-pop,
+:root[data-theme='openmarket'] .chart-range-panel,
+:root[data-theme='openmarket'] .topbar-more-pop,
+:root[data-theme='openmarket'] .chart-context-menu,
+:root[data-theme='openmarket'] .drawing-menu-pop,
+:root[data-theme='openmarket'] .layout-menu,
+:root[data-theme='openmarket'] .chart-switcher-menu,
+:root[data-theme='openmarket'] .lm-menu,
+:root[data-theme='openmarket'] .dt-popover,
+:root[data-theme='openmarket'] .ind-defaults-menu {
+  border-left-color: var(--floating-border);
+}
+
+:root[data-theme='openmarket'] .legend-menu-item:hover,
+:root[data-theme='openmarket'] .legend-menu-item:focus-visible,
+:root[data-theme='openmarket'] .chart-context-menu button:hover:not(:disabled),
+:root[data-theme='openmarket'] .layout-menu .layout-option:hover {
+  background: var(--hover);
+}
+
+:root[data-theme='openmarket'] .chart-context-menu-sep,
+:root[data-theme='openmarket'] .lm-sep {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* tooltip */
+:root[data-theme='openmarket'] .metric-tip {
+  background: var(--tooltip-bg);
+  border-color: var(--tooltip-bg);
+  color: var(--tooltip-ink);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-floating);
+}
+
+:root[data-theme='openmarket'] .metric-tip-title {
+  color: var(--tooltip-title);
+}
+
+/* toast: the coloured left edge stays */
+:root[data-theme='openmarket'] .toast {
+  background: var(--floating);
+  border-top-color: var(--floating-border);
+  border-right-color: var(--floating-border);
+  border-bottom-color: var(--floating-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-floating);
+}
+
+/* buttons */
+:root[data-theme='openmarket'] button:not([class]):not(:is(.symbol-suggestions, .legend-menu, .drawing-flyout, .conn-pop, .zone-pop, .chart-range-panel, .topbar-more-pop, .chart-context-menu, .drawing-menu-pop, .layout-menu, .chart-switcher-menu, .lm-menu, .dt-popover, .ind-defaults-menu, .topbar) *) {
+  background: var(--panel-3);
+  border-color: var(--border-2);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+}
+
+:root[data-theme='openmarket'] button:not([class]):hover:not(:disabled):not(:is(.symbol-suggestions, .legend-menu, .drawing-flyout, .conn-pop, .zone-pop, .chart-range-panel, .topbar-more-pop, .chart-context-menu, .drawing-menu-pop, .layout-menu, .chart-switcher-menu, .lm-menu, .dt-popover, .ind-defaults-menu, .topbar) *) {
+  background: var(--panel-3);
+  border-color: #3d3d3d;
+  color: #ffffff;
+}
+
+:root[data-theme='openmarket'] button.primary {
+  background: var(--primary-bg);
+  border-color: var(--primary-bg);
+  color: var(--primary-ink);
+}
+
+:root[data-theme='openmarket'] button.primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--primary-ink);
+}
+
+:root[data-theme='openmarket'] button.primary:active:not(:disabled) {
+  background: var(--primary-pressed);
+  border-color: var(--primary-pressed);
+}
+
+:root[data-theme='openmarket'] button.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+:root[data-theme='openmarket'] button.ghost:hover:not(:disabled),
+:root[data-theme='openmarket'] button.icon:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+:root[data-theme='openmarket'] button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* inputs */
+:root[data-theme='openmarket'] select:not(.topbar *),
+:root[data-theme='openmarket'] input[type='text']:not(.topbar *),
+:root[data-theme='openmarket'] input[type='number']:not(.topbar *),
+:root[data-theme='openmarket'] textarea:not(.topbar *) {
+  background: var(--input-bg);
+  border-color: var(--input-border);
+  border-radius: var(--radius-sm);
+}
+
+:root[data-theme='openmarket'] select:hover:not(.topbar *),
+:root[data-theme='openmarket'] input[type='text']:hover:not(.topbar *),
+:root[data-theme='openmarket'] input[type='number']:hover:not(.topbar *),
+:root[data-theme='openmarket'] textarea:hover:not(.topbar *) {
+  border-color: var(--input-border-hover);
+}
+
+:root[data-theme='openmarket'] select:focus:not(.topbar *),
+:root[data-theme='openmarket'] input[type='text']:focus:not(.topbar *),
+:root[data-theme='openmarket'] input[type='number']:focus:not(.topbar *),
+:root[data-theme='openmarket'] textarea:focus:not(.topbar *) {
+  border-color: var(--focus);
+}
+
+:root[data-theme='openmarket'] .modal select,
+:root[data-theme='openmarket'] .modal input[type='text'],
+:root[data-theme='openmarket'] .modal input[type='number'],
+:root[data-theme='openmarket'] .ds-row select,
+:root[data-theme='openmarket'] .ds-row input[type='text'],
+:root[data-theme='openmarket'] .ds-row input[type='number'],
+:root[data-theme='openmarket'] .symbol-suggestions select,
+:root[data-theme='openmarket'] .legend-menu select,
+:root[data-theme='openmarket'] .drawing-flyout select,
+:root[data-theme='openmarket'] .conn-pop select,
+:root[data-theme='openmarket'] .zone-pop select,
+:root[data-theme='openmarket'] .chart-range-panel select,
+:root[data-theme='openmarket'] .topbar-more-pop select,
+:root[data-theme='openmarket'] .chart-context-menu select,
+:root[data-theme='openmarket'] .drawing-menu-pop select,
+:root[data-theme='openmarket'] .layout-menu select,
+:root[data-theme='openmarket'] .chart-switcher-menu select,
+:root[data-theme='openmarket'] .lm-menu select,
+:root[data-theme='openmarket'] .dt-popover select,
+:root[data-theme='openmarket'] .ind-defaults-menu select,
+:root[data-theme='openmarket'] .symbol-suggestions input[type="text"],
+:root[data-theme='openmarket'] .legend-menu input[type="text"],
+:root[data-theme='openmarket'] .drawing-flyout input[type="text"],
+:root[data-theme='openmarket'] .conn-pop input[type="text"],
+:root[data-theme='openmarket'] .zone-pop input[type="text"],
+:root[data-theme='openmarket'] .chart-range-panel input[type="text"],
+:root[data-theme='openmarket'] .topbar-more-pop input[type="text"],
+:root[data-theme='openmarket'] .chart-context-menu input[type="text"],
+:root[data-theme='openmarket'] .drawing-menu-pop input[type="text"],
+:root[data-theme='openmarket'] .layout-menu input[type="text"],
+:root[data-theme='openmarket'] .chart-switcher-menu input[type="text"],
+:root[data-theme='openmarket'] .lm-menu input[type="text"],
+:root[data-theme='openmarket'] .dt-popover input[type="text"],
+:root[data-theme='openmarket'] .ind-defaults-menu input[type="text"],
+:root[data-theme='openmarket'] .symbol-suggestions input[type="number"],
+:root[data-theme='openmarket'] .legend-menu input[type="number"],
+:root[data-theme='openmarket'] .drawing-flyout input[type="number"],
+:root[data-theme='openmarket'] .conn-pop input[type="number"],
+:root[data-theme='openmarket'] .zone-pop input[type="number"],
+:root[data-theme='openmarket'] .chart-range-panel input[type="number"],
+:root[data-theme='openmarket'] .topbar-more-pop input[type="number"],
+:root[data-theme='openmarket'] .chart-context-menu input[type="number"],
+:root[data-theme='openmarket'] .drawing-menu-pop input[type="number"],
+:root[data-theme='openmarket'] .layout-menu input[type="number"],
+:root[data-theme='openmarket'] .chart-switcher-menu input[type="number"],
+:root[data-theme='openmarket'] .lm-menu input[type="number"],
+:root[data-theme='openmarket'] .dt-popover input[type="number"],
+:root[data-theme='openmarket'] .ind-defaults-menu input[type="number"] {
+  min-height: var(--control-h);
+  box-sizing: border-box;
+}
+
+/* checkboxes and radios */
+:root[data-theme='openmarket'] input[type='checkbox'],
+:root[data-theme='openmarket'] input[type='radio'] {
+  accent-color: var(--primary-bg);
+}
+
+:root[data-theme='openmarket'] input[type='checkbox']:focus-visible,
+:root[data-theme='openmarket'] input[type='radio']:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* tab strips inside dialogs */
+:root[data-theme='openmarket'] .ds-tab,
+:root[data-theme='openmarket'] .glyph-tab {
+  color: var(--muted);
+}
+
+:root[data-theme='openmarket'] .ds-tab:hover,
+:root[data-theme='openmarket'] .glyph-tab:hover,
+:root[data-theme='openmarket'] .glyph-tab:focus-visible {
+  color: #b8b8b8;
+}
+
+:root[data-theme='openmarket'] .ds-tab.active,
+:root[data-theme='openmarket'] .glyph-tab.active {
+  color: #ffffff;
+}
+
+:root[data-theme='openmarket'] .ds-tab.active {
+  border-bottom-color: var(--tab-rule);
+}
+
+:root[data-theme='openmarket'] .glyph-tab.active {
+  border-color: var(--tab-rule);
+}
+
+
+/*
+ * Chart legend. Values are the measured legend tokens of docs/spikes/openmarket-theme/tokens.md ("Chart: legend,
+ * scales, crosshair"): title #9a9a9a, value #dbdbdb on a #0f0f0fb3 backing, buttons #8c8c8c (hover #b8b8b8 on a 5%
+ * white wash with a #ffffff26 border), 20px bar height, Barlow Semi Condensed (9px on phones).
+ */
+:root[data-theme='openmarket'] .chart-legend,
+:root[data-theme='openmarket'] .pane-legend {
+  font-family: var(--font-legend);
+  font-weight: 500;
+}
+
+:root[data-theme='openmarket'] .chart-legend .legend-title,
+:root[data-theme='openmarket'] .legend-row-name,
+:root[data-theme='openmarket'] .pane-legend .pane-legend-title {
+  color: #9a9a9a;
+  font-weight: 600;
+}
+
+:root[data-theme='openmarket'] .chart-legend .legend-ohlc,
+:root[data-theme='openmarket'] .chart-legend .legend-sub,
+:root[data-theme='openmarket'] .legend-row-entry,
+:root[data-theme='openmarket'] .pane-legend .pane-legend-entry {
+  font-family: var(--font-legend);
+}
+
+:root[data-theme='openmarket'] .chart-legend .legend-ohlc b,
+:root[data-theme='openmarket'] .chart-legend .legend-sub b,
+:root[data-theme='openmarket'] .legend-row-entry,
+:root[data-theme='openmarket'] .pane-legend .pane-legend-entry {
+  color: #dbdbdb;
+  background: #0f0f0fb3;
+}
+
+/* The entries carry an inline plot colour, which beats any rule on the entry;
+   the value is the bold child, so colour it directly. */
+:root[data-theme='openmarket'] .legend-row-entry b,
+:root[data-theme='openmarket'] .pane-legend .pane-legend-entry b {
+  color: #dbdbdb;
+}
+
+:root[data-theme='openmarket'] .legend-btn {
+  color: #8c8c8c;
+  height: 20px;
+  border: 1px solid transparent;
+}
+
+:root[data-theme='openmarket'] .legend-btn:hover,
+:root[data-theme='openmarket'] .legend-btn:focus-visible {
+  color: #b8b8b8;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: #ffffff26;
+}
+
+@media (max-width: 600px) {
+  :root[data-theme='openmarket'] .chart-legend,
+  :root[data-theme='openmarket'] .pane-legend {
+    font-size: 9px;
+  }
+
+  :root[data-theme='openmarket'] .chart-legend .legend-title,
+  :root[data-theme='openmarket'] .chart-legend .legend-ohlc,
+  :root[data-theme='openmarket'] .chart-legend .legend-sub,
+  :root[data-theme='openmarket'] .legend-row,
+  :root[data-theme='openmarket'] .pane-legend .pane-legend-title {
+    font-size: 9px;
+  }
+}
+
+/* frame: top bar - a global nav row (40px) over a chart toolbar row (44px); phone 54px over 48px (tokens.md, "Global nav" and "Chart toolbar") */
+:root[data-theme='openmarket'] .app {
+  grid-template-rows: 84px minmax(0, 1fr) auto;
+}
+
+:root[data-theme='openmarket'] .topbar-om {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  min-width: 0;
+  max-width: 100vw;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 16px;
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+:root[data-theme='openmarket'] .topbar-om .brand {
+  margin-right: 0;
+}
+
+:root[data-theme='openmarket'] .topbar-om .brand-logo {
+  width: auto;
+  height: 20px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-theme='openmarket'] .topbar-om .brand-logo svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .layout-name-wrap {
+  margin-left: 6px;
+  min-width: 0;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-nav .layout-name-btn {
+  height: 28px;
+  padding: 0 6px 0 8px;
+  gap: 4px;
+  border-radius: 8px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex: none;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-nav-right button.inbox-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-profile > button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--panel-3);
+  color: var(--text);
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-nav .topbar-more-pop {
+  top: 48px;
+  right: 12px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 16px 0 8px;
+  min-width: 0;
+}
+
+/* The left part scrolls sideways when it is wider than the row; the pinned right group never scrolls away. */
+:root[data-theme='openmarket'] .topbar-om .topbar-scroll {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 1 auto;
+  min-width: 200px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-scroll > * {
+  flex: none;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-symbol {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-chart-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-chart-controls .layout-btn {
+  height: 28px;
+  border-radius: 6px;
+}
+
+/* Pop-ups of the scrolling part leave it: fixed, at their place in the flow, so the scroll box does not clip them. */
+:root[data-theme='openmarket'] .topbar-om .topbar-scroll .layout-menu,
+:root[data-theme='openmarket'] .topbar-om .topbar-scroll .symbol-suggestions {
+  position: fixed;
+  top: auto;
+  left: auto;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-scroll .layout-menu {
+  margin-top: 34px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-scroll .symbol-suggestions {
+  margin-top: 6px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 0 8px;
+  margin-left: auto;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned button,
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned .badge {
+  height: 32px;
+  min-width: 32px;
+  border-radius: 8px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned button.icon,
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned .badge.live-btn,
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned .topbar-popwrap > button,
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned .topbar-more > button,
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > button.badge {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned .pine-toggle:has(.btn-label) {
+  width: auto;
+  padding: 0 10px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned .topbar-more-pop {
+  top: 88px;
+}
+
+@media (max-width: 600px) {
+  :root[data-theme='openmarket'] .app {
+    grid-template-rows: 102px minmax(0, 1fr) auto;
+  }
+
+  :root[data-theme='openmarket'] .topbar-om .topbar-nav {
+    height: 54px;
+  }
+
+  /* Classic hides the brand on a small phone to make room; the nav row has room for the logo mark. */
+  :root[data-theme='openmarket'] .topbar-om .brand {
+    display: flex;
+  }
+
+  :root[data-theme='openmarket'] .topbar-om .topbar-nav .layout-name-btn,
+  :root[data-theme='openmarket'] .topbar-om .topbar-nav-right button.inbox-btn {
+    height: 38px;
+  }
+
+  :root[data-theme='openmarket'] .topbar-om .topbar-nav-right button.inbox-btn {
+    width: 38px;
+  }
+
+  :root[data-theme='openmarket'] .topbar-om .topbar-nav .topbar-more-pop {
+    top: 58px;
+  }
+
+  :root[data-theme='openmarket'] .topbar-om .topbar-toolbar {
+    height: 48px;
+    gap: 3px;
+    padding: 0 12px 0 8px;
+  }
+
+  /* The reference's 200px floor does not fit a phone beside the pinned group: the part still scrolls inside the row. */
+  :root[data-theme='openmarket'] .topbar-om .topbar-scroll {
+    min-width: 0;
+    gap: 3px;
+  }
+
+  :root[data-theme='openmarket'] .topbar-om .topbar-pinned .topbar-more-pop {
+    top: 106px;
+  }
+
+  :root[data-theme='openmarket'] .topbar-om .topbar-scroll .layout-menu {
+    margin-top: 34px;
+  }
+
+  :root[data-theme='openmarket'] .topbar-om .topbar-symbol .symbol-search {
+    flex: none;
+    width: 84px;
+  }
+
+  :root[data-theme='openmarket'] .topbar-om .topbar-scroll .field select {
+    width: 64px;
+  }
+}
+
+/* frame: left toolbar (docs/spikes/openmarket-theme/tokens.md "Left tool sidebar") */
+:root[data-theme='openmarket'] .drawing-rail {
+  flex: 0 0 53px;
+  width: 53px;
+  gap: 0;
+  padding: 4px 0 4px 3px;
+  border-right-width: 1px;
+}
+
+/* a row spans the bar's width (the 3px padding included) so a 36px button and its 16px arrow sit side by side */
+:root[data-theme='openmarket'] .drawing-rail .rail-group {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  flex: 0 0 38px;
+  height: 38px;
+  margin-left: -3px;
+}
+
+:root[data-theme='openmarket'] .drawing-rail > .rail-btn {
+  align-self: flex-start;
+  margin: 1px 0 1px -3px;
+}
+
+:root[data-theme='openmarket'] .drawing-rail > .rail-btn,
+:root[data-theme='openmarket'] .drawing-rail .rail-group > .rail-btn {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-theme='openmarket'] .drawing-rail .rail-btn svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* The selected tool (tokens.md "Left toolbar"): without this the ghost button rule above hides the highlight. */
+:root[data-theme='openmarket'] .drawing-rail .rail-btn.active,
+:root[data-theme='openmarket'] .favorites-bar .rail-btn.active {
+  background: var(--active);
+  color: var(--accent);
+}
+
+:root[data-theme='openmarket'] .drawing-rail .rail-chevron {
+  position: static;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+:root[data-theme='openmarket'] .drawing-rail .rail-chevron svg {
+  width: 6px;
+  height: 10px;
+}
+
+:root[data-theme='openmarket'] .drawing-flyout {
+  --rail-flyout-gap: 2px;
+  min-width: 160px;
+  padding: 4px;
+  border-radius: 8px;
+}
+
+:root[data-theme='openmarket'] .favorites-bar {
+  box-sizing: border-box;
+  height: 35px;
+  gap: 0;
+  padding: 0;
+  border-radius: 5px;
+}
+
+:root[data-theme='openmarket'] .favorites-bar > * + * {
+  box-shadow: inset 1px 0 0 var(--border);
+}
+
+:root[data-theme='openmarket'] .favorites-bar .rail-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-theme='openmarket'] .favorites-bar .rail-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+@media (max-width: 600px) {
+  :root[data-theme='openmarket'] .chart-toolbar .drawing-menu > button {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
+  }
+}
+
+/* frame: right drawer and dock (tokens.md "Right drawer and rail", "Bottom area", "Chart toolbar") */
+
+/* The dock sits under the chart; the Pine pane and the drawer keep the body's full height beside it. */
+:root[data-theme='openmarket'] .app-body {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+:root[data-theme='openmarket'] .app-body > .chart-area {
+  grid-row: 1;
+}
+
+:root[data-theme='openmarket'] .app-body > .dock {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+}
+
+:root[data-theme='openmarket'] .app-body > .splitter,
+:root[data-theme='openmarket'] .app-body > .pine-pane,
+:root[data-theme='openmarket'] .app-body > .sidebar {
+  grid-row: 1 / -1;
+}
+
+/* The drawer */
+:root[data-theme='openmarket'] .sidebar {
+  background: var(--panel);
+  border-left: 1px solid var(--border-2);
+  overflow: hidden;
+}
+
+:root[data-theme='openmarket'] .sidebar .drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--border-2);
+}
+
+/* The section labels drop to a second line when a narrow panel has no room beside the title. */
+:root[data-theme='openmarket'] .sidebar .drawer-head-main {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+}
+
+:root[data-theme='openmarket'] .sidebar .drawer-title {
+  flex: 1 1 64px;
+  min-width: 0;
+  /* The reference's 0.875rem of a 16px root; Vost's root is 14px, so the rem would come out too small. */
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+:root[data-theme='openmarket'] .sidebar .drawer-sections {
+  display: inline-flex;
+  flex: none;
+  gap: 0;
+}
+
+:root[data-theme='openmarket'] .sidebar .drawer-sections .rail-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 28px;
+  padding: 0;
+}
+
+:root[data-theme='openmarket'] .sidebar .drawer-sections .rail-btn.active {
+  background: var(--active);
+  color: var(--text);
+}
+
+:root[data-theme='openmarket'] .sidebar .drawer-close {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 4px;
+}
+
+:root[data-theme='openmarket'] .sidebar .drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The drawer's resize edge: a 1px line over its left border in an 8px hit area (the reference's dots are left out). */
+:root[data-theme='openmarket'] .app-body > .splitter.vertical[aria-label='Resize sidebar'] {
+  width: 8px;
+  margin: 0 -4px;
+  background: transparent;
+}
+
+:root[data-theme='openmarket'] .app-body > .splitter.vertical[aria-label='Resize sidebar']::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+}
+
+:root[data-theme='openmarket'] .app-body > .splitter.vertical[aria-label='Resize sidebar']:hover::after,
+:root[data-theme='openmarket'] .app-body > .splitter.vertical[aria-label='Resize sidebar']:focus-visible::after,
+:root[data-theme='openmarket'] .app.resizing .app-body > .splitter.vertical[aria-label='Resize sidebar']:active::after {
+  background: var(--muted);
+}
+
+/* The dock: a grip in the flow at the top edge, so the collapsed 42px holds the border, the grip and the tab row. */
+:root[data-theme='openmarket'] .dock {
+  background: var(--panel);
+}
+
+:root[data-theme='openmarket'] .dock.collapsed {
+  min-height: 42px;
+}
+
+:root[data-theme='openmarket'] .dock > .splitter.horizontal {
+  position: relative;
+  flex: none;
+  height: 8px;
+  background: transparent;
+}
+
+:root[data-theme='openmarket'] .dock > .splitter.horizontal::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 48px;
+  height: 3px;
+  margin: -1.5px 0 0 -24px;
+  border-radius: 2px;
+  background: var(--border-3);
+}
+
+:root[data-theme='openmarket'] .dock > .splitter.horizontal:hover::after,
+:root[data-theme='openmarket'] .dock > .splitter.horizontal:focus-visible::after,
+:root[data-theme='openmarket'] .app.resizing .dock > .splitter.horizontal:active::after {
+  background: var(--muted);
+}
+
+:root[data-theme='openmarket'] .dock-tabs {
+  height: 33px;
+}
+
+:root[data-theme='openmarket'] .dock.collapsed .dock-tabs {
+  border-bottom: 0;
+}
+
+:root[data-theme='openmarket'] .dock-tab {
+  align-self: stretch;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+:root[data-theme='openmarket'] .dock-tab.active {
+  border-bottom-color: var(--primary-bg);
+}
+
+/* The chart toolbar openers (tokens.md "Chart toolbar": Indicators, Layers, Panels menu) */
+:root[data-theme='openmarket'] .topbar-om .topbar-toolbar button.tb-opener,
+:root[data-theme='openmarket'] .topbar-om .topbar-toolbar .tb-panels > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  min-width: 32px;
+  border-radius: 8px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-toolbar button.tb-opener.icon,
+:root[data-theme='openmarket'] .topbar-om .topbar-toolbar .tb-panels > button.icon {
+  width: 32px;
+  padding: 0;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-toolbar button.tb-opener-objects:not(.icon) {
+  width: auto;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-toolbar .tb-panels > button:not(.icon) {
+  width: auto;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-toolbar button.tb-opener.active {
+  background: var(--active);
+  color: var(--text);
+}
+
+/* An open Panels menu must show over an open drawer. */
+:root[data-theme='openmarket'] .topbar-om:has(.tb-panels-menu) {
+  z-index: 41;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned .tb-panels-menu {
+  width: 508px;
+  gap: 2px;
+  padding: 8px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned .tb-panels-menu button.tb-panels-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned .tb-panels-menu button.tb-panels-row:hover {
+  background: var(--hover);
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned .tb-panels-menu button.tb-panels-row[aria-pressed='true'] {
+  background: var(--active);
+}
+
+:root[data-theme='openmarket'] .tb-panels-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--panel-3);
+}
+
+/* Narrow: the overlay drawer starts under the two-row top area. */
+@media (max-width: 900px) {
+  :root[data-theme='openmarket'] .sidebar.drawer {
+    top: 84px;
+  }
+
+  :root[data-theme='openmarket'] .drawer-backdrop {
+    top: 84px;
+  }
+}
+
+/* A phone shows the drawer as a bottom sheet. The reference has no measured radius, height or padding: these are chosen. */
+@media (max-width: 600px) {
+  :root[data-theme='openmarket'] .sidebar.drawer {
+    top: auto;
+    left: 0;
+    width: 100%;
+    height: min(70dvh, calc(100dvh - 110px));
+    border-left: 0;
+    border-top: 1px solid var(--border-2);
+    border-radius: 12px 12px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.5);
+  }
+
+  :root[data-theme='openmarket'] .drawer-backdrop {
+    top: 102px;
+  }
+
+  :root[data-theme='openmarket'] .sidebar.drawer .drawer-sections .rail-btn {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* frame: footer (tokens.md "Footer"): 36px (phone 50px) under the app body, in the `.app` grid's third row */
+:root[data-theme='openmarket'] .app-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 36px;
+  min-width: 0;
+  padding: 0 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+:root[data-theme='openmarket'] .app-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+:root[data-theme='openmarket'] .app-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+:root[data-theme='openmarket'] .app-footer-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 6px 0 8px;
+  background: var(--border-2);
+}
+
+:root[data-theme='openmarket'] .app-footer-left button.icon,
+:root[data-theme='openmarket'] .app-footer .footer-community,
+:root[data-theme='openmarket'] .app-footer a.help-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+:root[data-theme='openmarket'] .app-footer-left button.icon {
+  width: 28px;
+  height: 28px;
+}
+
+:root[data-theme='openmarket'] .app-footer .footer-community,
+:root[data-theme='openmarket'] .app-footer a.help-link {
+  width: 26px;
+  height: 26px;
+}
+
+:root[data-theme='openmarket'] .app-footer .footer-community:hover,
+:root[data-theme='openmarket'] .app-footer a.help-link:hover {
+  background: var(--hover);
+  color: #ffffff;
+}
+
+:root[data-theme='openmarket'] .app-footer a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+:root[data-theme='openmarket'] .app-footer .chart-range-btn,
+:root[data-theme='openmarket'] .app-footer .chart-range > button.ghost,
+:root[data-theme='openmarket'] .app-footer .conn-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+:root[data-theme='openmarket'] .app-footer .chart-range-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+}
+
+:root[data-theme='openmarket'] .app-footer .chart-range-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: #ffffff;
+}
+
+:root[data-theme='openmarket'] .app-footer .chart-range-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* The footer is at the page's bottom: its two pop-ups open upward. */
+:root[data-theme='openmarket'] .app-footer .chart-range-panel {
+  top: auto;
+  bottom: calc(100% + 8px);
+  left: auto;
+  right: 0;
+}
+
+:root[data-theme='openmarket'] .app-footer .conn-pop.up {
+  top: auto;
+  /* 4px over its button, and never over the bar, which is taller than the button. */
+  bottom: max(var(--conn-bottom, 0px), 40px);
+  max-height: calc(100vh - max(var(--conn-bottom, 0px), 40px) - 8px);
+}
+
+:root[data-theme='openmarket'] .toasts {
+  bottom: 54px;
+}
+
+@media (max-width: 600px) {
+  :root[data-theme='openmarket'] .app-footer {
+    height: 50px;
+  }
+
+  /* Right-aligned to the page: aligned to its button, the panel would run off a phone's left edge. */
+  :root[data-theme='openmarket'] .app-footer .chart-range-panel {
+    position: fixed;
+    bottom: 54px;
+    right: 12px;
+  }
+
+  :root[data-theme='openmarket'] .app-footer .conn-pop.up {
+    bottom: max(var(--conn-bottom, 0px), 54px);
+    max-height: calc(100vh - max(var(--conn-bottom, 0px), 54px) - 8px);
+  }
+
+  :root[data-theme='openmarket'] .toasts {
+    bottom: 68px;
+  }
+}
+
+/* screens: watchlist, alerts, inbox, backtest, optimizer, Monte Carlo, Pine, compare, strategy maker */
+
+/*
+ * Sizes follow docs/spikes/openmarket-theme/tokens.md: rows 32px (the list row height is a gap in "Right panel", so
+ * the Panels row of "Chart toolbar"), controls 34px ("Inputs and buttons"), --radius-sm on rows and controls and
+ * --radius on tiles and cards, hover and selected washes of "Right panel".
+ */
+:root[data-theme='openmarket'] {
+  --heat-empty: var(--hover);
+}
+
+/* tables */
+:root[data-theme='openmarket'] .table-wrap {
+  border-color: var(--border-2);
+  border-radius: var(--radius);
+}
+
+:root[data-theme='openmarket'] table.data-table,
+:root[data-theme='openmarket'] .sm-table {
+  font-size: 12px;
+}
+
+:root[data-theme='openmarket'] table.data-table th,
+:root[data-theme='openmarket'] table.data-table td,
+:root[data-theme='openmarket'] .sm-table th,
+:root[data-theme='openmarket'] .sm-table td {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px;
+}
+
+:root[data-theme='openmarket'] .sm-table th,
+:root[data-theme='openmarket'] .sm-table td {
+  border-bottom-color: var(--border-2);
+}
+
+:root[data-theme='openmarket'] table.data-table tr:hover td {
+  background: var(--hover);
+}
+
+/* metric tiles and cards */
+:root[data-theme='openmarket'] .metric-card,
+:root[data-theme='openmarket'] .symbol-card,
+:root[data-theme='openmarket'] .alerts-item,
+:root[data-theme='openmarket'] .inbox-item,
+:root[data-theme='openmarket'] .compare-pane {
+  border-top: 1px solid var(--border-2);
+  border-right: 1px solid var(--border-2);
+  border-bottom: 1px solid var(--border-2);
+  border-radius: var(--radius);
+}
+
+/* The coloured left edge of an alert or an inbox line stays. */
+:root[data-theme='openmarket'] .metric-card,
+:root[data-theme='openmarket'] .symbol-card,
+:root[data-theme='openmarket'] .compare-pane {
+  border-left: 1px solid var(--border-2);
+}
+
+:root[data-theme='openmarket'] .metric-card {
+  padding: 8px 12px;
+}
+
+/* lists */
+:root[data-theme='openmarket'] .wl-row:not(.wl-head),
+:root[data-theme='openmarket'] .sm-row-main,
+:root[data-theme='openmarket'] .pine-msg-group li {
+  box-sizing: border-box;
+  min-height: 32px;
+  border-radius: var(--radius-sm);
+}
+
+:root[data-theme='openmarket'] .pine-msg-group li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+}
+
+:root[data-theme='openmarket'] .wl-row:not(.wl-head):hover {
+  background: var(--hover);
+}
+
+:root[data-theme='openmarket'] .wl-row.active {
+  background: var(--active);
+  color: var(--text);
+}
+
+/* The theme's mono is wider than the system one: a five-digit price needs more than the Classic columns. */
+:root[data-theme='openmarket'] .wl-row {
+  grid-template-columns: minmax(0, 1fr) 64px 50px 50px;
+}
+
+/* tabs */
+:root[data-theme='openmarket'] .dock-tab {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+:root[data-theme='openmarket'] .sidebar .drawer-sections .rail-btn {
+  border-radius: var(--radius-sm);
+}
+
+/* controls */
+:root[data-theme='openmarket'] .form-field select,
+:root[data-theme='openmarket'] .form-field input:not([type]),
+:root[data-theme='openmarket'] .form-field input[type='text'],
+:root[data-theme='openmarket'] .form-field input[type='number'],
+:root[data-theme='openmarket'] .alerts-form select,
+:root[data-theme='openmarket'] .alerts-form input:not([type]),
+:root[data-theme='openmarket'] .alerts-form input[type='text'],
+:root[data-theme='openmarket'] .alerts-form input[type='number'],
+:root[data-theme='openmarket'] .pine-pane-head select,
+:root[data-theme='openmarket'] .pine-pane-head input:not([type]),
+:root[data-theme='openmarket'] .pine-pane-head input[type='text'],
+:root[data-theme='openmarket'] .pine-pane-head input[type='number'],
+:root[data-theme='openmarket'] .compare-head select,
+:root[data-theme='openmarket'] .compare-head input:not([type]),
+:root[data-theme='openmarket'] .compare-head input[type='text'],
+:root[data-theme='openmarket'] .compare-head input[type='number'],
+:root[data-theme='openmarket'] .compare-pane-head select,
+:root[data-theme='openmarket'] .compare-pane-head input:not([type]),
+:root[data-theme='openmarket'] .compare-pane-head input[type='text'],
+:root[data-theme='openmarket'] .compare-pane-head input[type='number'],
+:root[data-theme='openmarket'] .sm-group select,
+:root[data-theme='openmarket'] .sm-group input:not([type]),
+:root[data-theme='openmarket'] .sm-group input[type='text'],
+:root[data-theme='openmarket'] .sm-group input[type='number'],
+:root[data-theme='openmarket'] .sm-field select,
+:root[data-theme='openmarket'] .sm-field input:not([type]),
+:root[data-theme='openmarket'] .sm-field input[type='text'],
+:root[data-theme='openmarket'] .sm-field input[type='number'] {
+  box-sizing: border-box;
+  min-height: var(--control-h);
+}
+
+/* The inputs the rules above miss (no type, dates) are the browser's own grey without these. */
+:root[data-theme='openmarket'] input:not([type]):not(.topbar *),
+:root[data-theme='openmarket'] input[type='date']:not(.topbar *),
+:root[data-theme='openmarket'] input[type='time']:not(.topbar *),
+:root[data-theme='openmarket'] input[type='datetime-local']:not(.topbar *),
+:root[data-theme='openmarket'] input[type='search']:not(.topbar *) {
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+}
+
+:root[data-theme='openmarket'] input:not([type]):focus:not(.topbar *),
+:root[data-theme='openmarket'] input[type='date']:focus:not(.topbar *),
+:root[data-theme='openmarket'] input[type='time']:focus:not(.topbar *),
+:root[data-theme='openmarket'] input[type='datetime-local']:focus:not(.topbar *),
+:root[data-theme='openmarket'] input[type='search']:focus:not(.topbar *) {
+  border-color: var(--focus);
+}
+
+:root[data-theme='openmarket'] input[type='range'] {
+  background: transparent;
+  accent-color: var(--primary-bg);
+}
+
+/* the "i" beside a script input was set in a serif */
+:root[data-theme='openmarket'] .pine-info {
+  font-family: var(--font-ui);
+}
+
+:root[data-theme='openmarket'] .sm-rules {
+  font-family: var(--mono);
+}
+
+/* the button of a file input is a control of its own */
+:root[data-theme='openmarket'] input[type='file']::file-selector-button {
+  background: var(--panel-3);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+/* Pine editor: the washes CodeMirror's theme sets in Classic's blue, green and red (PineEditor.tsx). */
+:root[data-theme='openmarket'] .pine-editor .cm-selectionBackground,
+:root[data-theme='openmarket'] .pine-editor .cm-tooltip-autocomplete ul li[aria-selected] {
+  background: var(--active);
+}
+
+:root[data-theme='openmarket'] .pine-editor .cm-editor.cm-focused .cm-matchingBracket {
+  background: var(--active);
+}
+
+:root[data-theme='openmarket'] .pine-editor .cm-changedLine,
+:root[data-theme='openmarket'] .pine-editor .cm-insertedLine,
+:root[data-theme='openmarket'] .pine-editor .cm-editor.cm-merge-b .cm-inlineChangedLine {
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+}
+
+:root[data-theme='openmarket'] .pine-editor .cm-changedText {
+  background: color-mix(in srgb, var(--green) 28%, transparent);
+}
+
+:root[data-theme='openmarket'] .pine-editor .cm-deletedChunk {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+}
+
+:root[data-theme='openmarket'] .pine-editor .cm-deletedChunk .cm-deletedLine,
+:root[data-theme='openmarket'] .pine-editor .cm-deletedChunk del,
+:root[data-theme='openmarket'] .pine-editor .cm-editor.cm-merge-b .cm-deletedText {
+  background: color-mix(in srgb, var(--red) 30%, transparent);
+}

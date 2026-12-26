@@ -1,4 +1,4 @@
-import { DOWN_COLOR, UP_COLOR, chartTheme, theme } from '../lib/theme';
+import { chartTheme, downColor, theme, themeFont, upColor, useActiveTheme } from '../lib/theme';
 import {
   AreaSeries,
   CandlestickSeries,
@@ -58,6 +58,7 @@ import { barSeconds } from '../lib/backtest/higherTimeframe';
 import { carriedView, isAssetSwitch, logicalAtTime, windowBars, type SeriesIdentity } from '../lib/carryView';
 import { MIN_RANGE_BARS } from '../lib/timeRange';
 import { useChart, useChartStore } from '../state/chartContext';
+import { registerVisibleRange } from '../lib/visibleRange';
 import { barTimeAt, drivesTime, publishCrosshair, publishTimeRange, sameTimeRange, setHovered, subscribe, type TimeRangeSync } from '../lib/layoutSync';
 
 type IndEntry = {
@@ -67,8 +68,6 @@ type IndEntry = {
 
 const RIGHT_OFFSET = 3;
 const LINE_STYLE = { solid: LineStyle.Solid, dashed: LineStyle.Dashed, dotted: LineStyle.Dotted } as const;
-const UP = UP_COLOR;
-const DOWN = DOWN_COLOR;
 
 function toCandleData(c: { time: number; open: number; high: number; low: number; close: number }, barColors?: Map<number, string>) {
   const color = barColors?.get(c.time);
@@ -170,7 +169,8 @@ export function ChartPanel({
         background: { type: ColorType.Solid, color: chartTheme.background },
         textColor: chartTheme.text,
         fontSize: 11,
-        fontFamily: "Inter, 'Segoe UI', system-ui, sans-serif",
+        fontFamily: themeFont().ui,
+        panes: { separatorColor: chartTheme.paneSeparator, separatorHoverColor: chartTheme.paneSeparatorHover },
       },
       grid: {
         vertLines: { color: chartTheme.grid },
@@ -196,11 +196,11 @@ export function ChartPanel({
     });
 
     const candleSeries = chart.addSeries(CandlestickSeries, {
-      upColor: UP,
-      downColor: DOWN,
+      upColor: upColor(),
+      downColor: downColor(),
       borderVisible: false,
-      wickUpColor: UP,
-      wickDownColor: DOWN,
+      wickUpColor: upColor(),
+      wickDownColor: downColor(),
       priceLineWidth: 1,
       priceLineStyle: LineStyle.Dotted,
     });
@@ -220,6 +220,39 @@ export function ChartPanel({
       chart.remove();
     };
   }, []);
+
+  /* ---------------- theme change: repaint the chart and its candles in place ---------------- */
+  const themeId = useActiveTheme();
+  useEffect(() => {
+    const repaint = () => chartRef.current?.applyOptions({
+      layout: { background: { type: ColorType.Solid, color: chartTheme.background }, textColor: chartTheme.text, fontFamily: themeFont().ui,
+        panes: { separatorColor: chartTheme.paneSeparator, separatorHoverColor: chartTheme.paneSeparatorHover } },
+      grid: { vertLines: { color: chartTheme.grid }, horzLines: { color: chartTheme.grid } },
+      crosshair: {
+        vertLine: { color: chartTheme.crosshair, labelBackgroundColor: chartTheme.crosshairLabel },
+        horzLine: { color: chartTheme.crosshair, labelBackgroundColor: chartTheme.crosshairLabel },
+      },
+      rightPriceScale: { borderColor: chartTheme.scaleBorder },
+      timeScale: { borderColor: chartTheme.scaleBorder },
+    });
+    repaint();
+    candleSeriesRef.current?.applyOptions({
+      upColor: upColor(),
+      downColor: downColor(),
+      wickUpColor: upColor(),
+      wickDownColor: downColor(),
+    });
+    // A bundled face may still be downloading: once it is ready, apply the options again so the axis text does
+    // not stay on the fallback font.
+    let live = true;
+    const faces = themeFont().faces;
+    if (faces.length && typeof document !== 'undefined' && document.fonts) {
+      void Promise.all(faces.map((f) => document.fonts.load(`12px "${f}"`)))
+        .then(() => { if (live) repaint(); })
+        .catch(() => {});
+    }
+    return () => { live = false; };
+  }, [themeId]);
 
   /* ---------------- price precision ---------------- */
   useEffect(() => {
@@ -775,6 +808,12 @@ export function ChartPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chartApi]);
 
+  /* The assistant reads the visible time range of the active chart (not gated on sync). */
+  useEffect(() => {
+    if (!chartApi) return;
+    return registerVisibleRange(chartStore.getState().id, () => chartApi.timeScale().getVisibleRange());
+  }, [chartApi, chartStore]);
+
   /* Zone change: swap the formatters in place (no rebuild, visible range untouched) and redraw the legend. */
   useEffect(() => {
     const chart = chartApi;
@@ -802,7 +841,7 @@ export function ChartPanel({
       markers.push({
         time: t.entryTime as UTCTimestamp,
         position: t.side === 'long' ? 'belowBar' : 'aboveBar',
-        color: t.side === 'long' ? UP : DOWN,
+        color: t.side === 'long' ? upColor() : downColor(),
         shape: t.side === 'long' ? 'arrowUp' : 'arrowDown',
         text: t.side === 'long' ? 'L' : 'S',
         size: 1,
@@ -818,7 +857,7 @@ export function ChartPanel({
     }
     markers.sort((a, b) => (a.time as number) - (b.time as number));
     plugin.setMarkers(markers);
-  }, [btResult, showTrades, chartApi, replayCutoff]);
+  }, [btResult, showTrades, chartApi, replayCutoff, themeId]);
 
   const priceScale = usePriceScale(chartApi, containerRef, priceScaleMode);
   const provider = getProvider(providerId);

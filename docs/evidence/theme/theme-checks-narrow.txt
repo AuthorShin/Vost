@@ -1,0 +1,219 @@
+default: {"id":"classic","bg":"#09090b","accent":"#3b82f6","onAccent":"#fff","mono":"ui-monospace, \"SF Mono\", \"Cascadia Code\", Menlo, Consolas, monospace","body":"Inter, \"Segoe UI\", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif","bodyBg":"rgb(9, 9, 11)","interLoaded":false,"monoLoaded":false}
+openmarket: {"id":"openmarket","bg":"#0f0f0f","accent":"#e0e0e0","onAccent":"#0f0f0f","mono":"\"Vost Roboto Mono\", \"Roboto Mono\", ui-monospace, monospace","body":"\"Vost Inter\", Inter, sans-serif","bodyBg":"rgb(15, 15, 15)","interLoaded":true,"monoLoaded":true}
+openmarket chart ground #121214; legend {"title":"rgb(154, 154, 154)","value":"rgb(219, 219, 219)","family":"\"Vost Barlow Semi Condensed\", \"Barlow Semi Condensed\", sans-serif","loaded":true}
+pine editor font: "Vost Roboto Mono", "Roboto Mono", ui-monospace, monospace
+indicator legend value colour: rgb(219, 219, 219)
+prefs.v1 theme: openmarket
+after reload: {"id":"openmarket","bg":"#0f0f0f","accent":"#e0e0e0","onAccent":"#0f0f0f","mono":"\"Vost Roboto Mono\", \"Roboto Mono\", ui-monospace, monospace","body":"\"Vost Inter\", Inter, sans-serif","bodyBg":"rgb(15, 15, 15)","interLoaded":true,"monoLoaded":true}
+dialog background: rgb(31, 31, 31)
+dialog border: rgb(51, 51, 51)|rgb(51, 51, 51)|rgb(51, 51, 51)|rgb(51, 51, 51)
+dialog radius: 12px
+dialog shadow: rgba(0, 0, 0, 0.48) 0px 8px 24px 0px
+scrim: rgba(0, 0, 0, 0.5)
+close button hover wash: rgba(219, 219, 219, 0.07)
+close button focus ring: ring
+menu item height: a gap in tokens.md, Vost keeps its own
+top area height: 102px (tokens.md 102px)
+global nav height: 54px (tokens.md 54px)
+global nav padding: 0px 16px (tokens.md 0px 16px)
+global nav gap: 10px (tokens.md 10px)
+chart toolbar height: 48px (tokens.md 48px)
+chart toolbar padding: 0px 12px 0px 8px (tokens.md 0px 12px 0px 8px)
+chart toolbar gap: 3px (tokens.md 3px)
+chart toolbar top (under the nav row): 54px (tokens.md 54px)
+logo mark height: 20px (tokens.md 20px)
+Layout menu height: 38px (tokens.md 38px)
+Layout menu radius: 8px (tokens.md 8px)
+Layout menu left margin: 6px (tokens.md 6px)
+Inbox bell width: 38px (tokens.md 38px)
+Inbox bell height: 38px (tokens.md 38px)
+Inbox bell radius: 8px (tokens.md 8px)
+nav right group gap: 6px (tokens.md 6px)
+nav right group is pushed right: 0px (tokens.md 0px)
+profile avatar width: 26px (tokens.md 26px)
+profile avatar height: 26px (tokens.md 26px)
+pinned right group gap: 4px (tokens.md 4px)
+pinned right group padding: 0px 8px (tokens.md 0px 8px)
+Chart data height: 32px (tokens.md 32px)
+Pine Editor height: 32px (tokens.md 32px)
+Alerts height: 32px (tokens.md 32px)
+Chart data radius: 8px (tokens.md 8px)
+chart-controls cluster gap: 2px (tokens.md 2px)
+Layout picker height: 28px (tokens.md 28px)
+Layout picker radius: 6px (tokens.md 6px)
+visual and tab order: Layout: Unnamed > Inbox > Menu > Type a symbol and press Enter to load > Chart data > Watchlist > Pine Editor > Alerts > Panels > More
+page width: scrollWidth 390, body 390, innerWidth 390
+profile menu holds: Settings, Import CSV
+More rows: Vost v0.24.0 | PROVIDER Binance Coinbase Kraken Bybit OKX Hyperliquid Perps Hyperliquid Spot Yahoo Finance Demo (offline) | REPLAY Replay
+active tab ink: rgb(255, 255, 255)
+active tab rule: rgb(242, 242, 242)
+number input focus border: rgb(140, 140, 140)
+number input radius: 6px
+number input height: 34
+checkbox accent: rgb(242, 242, 242)
+button hover border: rgb(61, 61, 61)
+button hover ink: rgb(255, 255, 255)
+button radius: 6px
+menu background: rgb(24, 24, 24)
+menu border: rgb(51, 51, 51)|rgb(51, 51, 51)|rgb(51, 51, 51)|rgb(51, 51, 51)
+menu radius: 8px
+menu shadow: rgba(0, 0, 0, 0.4) 0px 4px 12px 0px
+menu item hover: rgba(219, 219, 219, 0.07)
+layout menu background: rgb(24, 24, 24)
+layout menu radius: 8px
+layout menu shadow: rgba(0, 0, 0, 0.4) 0px 4px 12px 0px
+drawing-tools trigger height (ref 32px): 32
+drawing-tools trigger padding (ref 0 10px): 0px 10px 0px 10px
+drawing-tools trigger radius (ref 8px): 8px
+rail hidden on a phone: true
+menu lists Trend line: true
+menu lists a star: true
+menu lists the magnet radios: true
+no horizontal scroll (scrollWidth <= innerWidth): true
+no "Side panel" rail: 0
+Panels trigger height (32px, tokens.md 32px): true
+Panels trigger radius: 8px
+Panels trigger width (compact) (32px, tokens.md 32px): true
+Indicators button height (32px, tokens.md 32px): true
+Indicators button radius: 8px
+Indicators button width (compact) (32px, tokens.md 32px): true
+Layers button height (32px, tokens.md 32px): true
+Layers button radius: 8px
+Layers button width (compact) (32px, tokens.md 32px): true
+Watchlist button height (32px, tokens.md 32px): true
+Watchlist button radius: 8px
+Watchlist button width (compact) (32px, tokens.md 32px): true
+Panels menu rows: Watchlist, Data and library, Indicators, Object tree
+Panels menu width (capped to the viewport less 16px) (374px, tokens.md 374px): true
+Panels row height (32px, tokens.md 32px): true
+Panels row padding: 0px 6px 0px 6px
+Panels row radius: 6px
+Panels row font: 12.5px / 500
+Panels glyph width (24px, tokens.md 24px): true
+Panels glyph height (24px, tokens.md 24px): true
+Panels glyph radius: 6px
+Escape on the menu returns focus to Panels: Panels
+Indicators opener: drawer title: Indicators
+Indicators opener: focus on Close: Close sidebar
+Indicators: Escape returns focus to the opener: Indicators
+Object tree opener: drawer title: Object tree
+Object tree opener: focus on Close: Close sidebar
+Object tree: Escape returns focus to the opener: Layers: Object tree
+Watchlist opener: drawer title: Watchlist
+Watchlist opener: focus on Close: Close sidebar
+Watchlist: Escape returns focus to the opener: Watchlist
+menu row: drawer title: Data and library
+sheet left (0px, tokens.md 0px): true
+sheet width (the viewport) (390px, tokens.md 390px): true
+sheet bottom (the viewport) (844px, tokens.md 844px): true
+sheet top 253 is under the top area 102: true
+sheet top corners (chosen 12px; no reference value): 12px
+sheet height 591px (chosen: min(70dvh, 100dvh - 110px)); padding: none but the bottom safe area (chosen)
+sheet header close width (44px, tokens.md 44px): true
+sheet open: no horizontal scroll (scrollWidth 390 <= 390): true
+Close returns focus to the Panels button: Panels
+backdrop click closes the sheet
+collapsed dock height (42px, tokens.md 42px): true
+dock left is the chart column left (0px, tokens.md 0px): true
+dock width is the chart column width (390px, tokens.md 390px): true
+dock starts where the chart ends (474px, tokens.md 474px): true
+grip height (8px, tokens.md 8px): true
+grip pill: 48px x 3px, radius 2px
+idle tab text (--muted): rgb(154, 154, 154)
+active tab text (--text): rgb(219, 219, 219)
+active tab rule: 2px rgb(242, 242, 242)
+Collapse at the right end of the tab row (8px in): true
+ArrowUp on the grip raises the dock by 16px (336px, tokens.md 336px): true
+at the dock's largest the chart area keeps 229px (>= 200 + the range bar): true
+dock open: no horizontal scroll (scrollWidth 390 <= 390): true
+collapsed again (42px, tokens.md 42px): true
+360px wide: no horizontal scroll (scrollWidth 360 <= 360): true
+600px wide: no horizontal scroll (scrollWidth 600 <= 600): true
+footer height (50px, tokens.md 50px): true
+footer width (the viewport) (390px, tokens.md 390px): true
+footer bottom (the viewport bottom) (844px, tokens.md 844px): true
+footer padding (tokens.md 0 12px): 0px 12px
+footer gap (tokens.md 2px): 2px
+footer top border (tokens.md 1px): 1px
+left group gap (tokens.md 2px): 2px
+right group gap (tokens.md 6px): 6px
+separator width (1px, tokens.md 1px): true
+separator height (14px, tokens.md 14px): true
+separator margin (tokens.md 0 6px 0 8px): 0px 6px 0px 8px
+Undo width (28px, tokens.md 28px): true
+Undo height (28px, tokens.md 28px): true
+Undo radius (tokens.md 6px): 6px
+Redo width (28px, tokens.md 28px): true
+Redo height (28px, tokens.md 28px): true
+Redo radius (tokens.md 6px): 6px
+GitHub width (26px, tokens.md 26px): true
+GitHub height (26px, tokens.md 26px): true
+GitHub radius (tokens.md 6px): 6px
+Help (nearest: community button box) width (26px, tokens.md 26px): true
+Help (nearest: community button box) height (26px, tokens.md 26px): true
+Help (nearest: community button box) radius (tokens.md 6px): 6px
+Range (nearest: connection button box) height (26px, tokens.md 26px): true
+Range (nearest: connection button box) padding (tokens.md 0 8px): 0px 8px
+Range (nearest: connection button box) radius (tokens.md 6px): 6px
+Range (nearest: connection button box) font (tokens.md 11px): 11px
+connection button height (26px, tokens.md 26px): true
+connection button padding (tokens.md 0 8px): 0px 8px
+connection button radius (tokens.md 6px): 6px
+connection button font (tokens.md 11px): 11px
+GitHub title: Star Vost on GitHub
+Undo title: Undo (Ctrl+Z)
+Redo title: Redo (Ctrl+Shift+Z)
+no Undo in the top area: 0
+no Redo in the top area: 0
+no Help in the top area: 0
+no GitHub or connection light in the top area: 0
+no Range button under the chart: 0
+one Range button on the page: 1
+More rows hold no Range, Undo, GitHub or Help (Vost v0.24.0 | PROVIDER Binance Coinbase Kraken Bybit OKX Hyperliquid Perps Hyperliquid Spot Yahoo Finance Demo (offline) | REPLAY Replay): false
+drawings saved after drawing a line: 1
+footer Undo takes the line away: 0
+footer Redo brings it back: 1
+Ctrl+Z still undoes: 0
+Ctrl+Shift+Z still redoes: 1
+drawings saved after a second line: 2
+drawings after undoing it: 1
+left to right: Undo, Redo, GitHub, Range, connection light, Help: true
+Tab stop 1 is Undo: true
+Tab stop 2 is Redo: true
+Tab stop 3 is GitHub: true
+Tab stop 4 is Range: true
+Tab stop 5 is connection light: true
+Tab stop 6 is Help: true
+footer comes after the chart, dock and side panel: true
+Help opens /docs: /docs/
+Help opens in a new tab: _blank
+F1 opens /docs/ in a new tab
+dock collapsed: footer starts where the dock ends (794px, tokens.md 794px): true
+dock collapsed: footer bottom (844px, tokens.md 844px): true
+dock collapsed: no horizontal scroll (scrollWidth 390 <= 390): true
+dock at its largest: the chart area keeps 229px (>= 200): true
+dock at its largest: footer starts where the dock ends (794px, tokens.md 794px): true
+dock at its largest: footer bottom (844px, tokens.md 844px): true
+dock at its largest: no horizontal scroll (scrollWidth 390 <= 390): true
+dock open: footer starts where the dock ends (794px, tokens.md 794px): true
+dock open: footer bottom (844px, tokens.md 844px): true
+dock open: no horizontal scroll (scrollWidth 390 <= 390): true
+connection pop-up: x 8..382, y 8..790 (footer top 794, viewport 390x844)
+connection pop-up is inside the viewport: true
+connection pop-up is above the footer: true
+connection pop-up sits above its button: true
+Range panel: x 12..378, y 614..790 (footer top 794, viewport 390x844)
+Range panel is inside the viewport: true
+Range panel is above the footer: true
+Range panel right edge is 12px in (378px, tokens.md 378px): true
+Clear range height (26px, tokens.md 26px): true
+Help stays 12px from the right edge with a range on (12px, tokens.md 12px): true
+range on: no horizontal scroll (scrollWidth 390 <= 390): true
+toast background: rgb(22, 22, 24)
+toast border (top): rgb(51, 51, 51)
+toast radius: 8px
+toast shadow: rgba(0, 0, 0, 0.4) 0px 4px 12px 0px
+metric tooltip: not reachable from the same page without a dedicated fixture, checked by the unit tests on the tokens
+back to classic: {"id":"classic","bg":"#09090b","accent":"#3b82f6","onAccent":"#fff","mono":"ui-monospace, \"SF Mono\", \"Cascadia Code\", Menlo, Consolas, monospace","body":"Inter, \"Segoe UI\", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif","bodyBg":"rgb(9, 9, 11)","interLoaded":true,"monoLoaded":true}
+classic chart ground #09090b
+requests outside the Vost server: 0

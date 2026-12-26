@@ -259,6 +259,30 @@ describe('pane size prefs', () => {
     expect(useStore.getState().sidePanel).toBe('objects');
   });
 
+  it('accepts the assistant section and restores it with the chosen model', async () => {
+    const a = await fresh();
+    a.getState().setSidePanel('assistant');
+    a.getState().setAssistantModel('llama3');
+    expect(a.getState().sidePanel).toBe('assistant');
+    a.getState().flushPersist();
+    expect(stored('prefs.v1')).toMatchObject({ sidePanel: 'assistant', assistantModel: 'llama3' });
+    vi.resetModules();
+    const b = await fresh();
+    b.getState().init();
+    expect(b.getState().sidePanel).toBe('assistant');
+    expect(b.getState().assistantModel).toBe('llama3');
+  });
+
+  it('a junk assistant model pref loads none', async () => {
+    for (const assistantModel of [7, '', 'x'.repeat(201)]) {
+      seedRaw('prefs.v1', JSON.stringify({ ...base, assistantModel }));
+      vi.resetModules();
+      const useStore = await fresh();
+      useStore.getState().init();
+      expect(useStore.getState().assistantModel).toBeNull();
+    }
+  });
+
   it('persists the side panel and a fresh store reads it back', async () => {
     const a = await fresh();
     a.getState().setSidePanel('indicators');
@@ -327,6 +351,56 @@ describe('barCountdown setting', () => {
     useStore.getState().setBarCountdown(false);
     useStore.getState().flushPersist();
     expect(stored('prefs.v1').barCountdown).toBe(false);
+  });
+});
+
+describe('theme setting', () => {
+  async function fresh(saved?: unknown) {
+    vi.resetModules();
+    stubStorage();
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
+    if (saved !== undefined) {
+      seedRaw('prefs.v1', JSON.stringify({ providerId: 'binance', symbol: 'BTCUSDT', timeframe: '1h', bars: 100, theme: saved }));
+    }
+    const { useStore } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    return useStore;
+  }
+
+  it('defaults to classic; a known id loads; an unknown value loads classic', async () => {
+    expect((await fresh()).getState().theme).toBe('classic');
+    expect((await fresh('classic')).getState().theme).toBe('classic');
+    for (const bad of ['nope', 1, null, '__proto__']) expect((await fresh(bad)).getState().theme).toBe('classic');
+  });
+
+  it('setTheme saves to prefs.v1, applies it, and an unknown id saves classic', async () => {
+    const useStore = await fresh();
+    const { registerTheme, getTheme, theme, setTheme: activate } = await import('../lib/theme');
+    registerTheme('fixture', { ...theme } as never);
+    useStore.getState().setTheme('fixture');
+    useStore.getState().flushPersist();
+    expect(stored('prefs.v1').theme).toBe('fixture');
+    expect(getTheme()).toBe('fixture');
+    useStore.getState().setTheme('nope');
+    useStore.getState().flushPersist();
+    expect(stored('prefs.v1').theme).toBe('classic');
+    activate('classic');
+  });
+
+  it('applyStoredTheme applies the saved id before the page mounts', async () => {
+    vi.resetModules();
+    stubStorage();
+    seedRaw('prefs.v1', JSON.stringify({ providerId: 'binance', symbol: 'BTCUSDT', timeframe: '1h', bars: 100, theme: 'fixture' }));
+    const attrs = new Map<string, string>();
+    vi.stubGlobal('document', { documentElement: { setAttribute: (k: string, v: string) => attrs.set(k, v) } });
+    const lib = await import('../lib/theme');
+    lib.registerTheme('fixture', { ...lib.theme } as never);
+    const { applyStoredTheme } = await import('./store');
+    applyStoredTheme();
+    expect(lib.getTheme()).toBe('fixture');
+    expect(attrs.get('data-theme')).toBe('fixture');
+    lib.setTheme('classic');
   });
 });
 
@@ -632,6 +706,7 @@ describe('chart registry and flat prefs', () => {
     buildTimeframes: true,
     historyLoading: 'all',
     barCountdown: false,
+    theme: 'classic',
     highLowLabels: false,
     pineHigherBars: 'finished',
     jobPlace: 'server',
@@ -933,5 +1008,62 @@ describe('custom timeframes', () => {
     useStore.getState().removeCustomTimeframe('2h');
     expect(useStore.getState().customTimeframes).toEqual([]);
     expect(chartOf(useStore).getState().timeframe).toBe('1h');
+  });
+});
+
+describe('watchlists changed elsewhere', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    stubStorage();
+  });
+
+  const list = (name: string) => ({ version: 1, activeListId: name, lists: [{ id: name, name, sections: [{ id: 's', name: '', items: [] }] }], tags: [] });
+
+  /** The app store on a server that keeps `watchlists.v1`, with a change stream the test fires. */
+  async function setup() {
+    const storage = await import('../lib/storage');
+    const server: { doc: unknown; puts: unknown[] } = { doc: list('Before'), puts: [] };
+    let changed: () => void = () => undefined;
+    class Stream {
+      addEventListener(type: string, fn: (ev: unknown) => void) {
+        if (type === 'changed') changed = () => fn({ data: JSON.stringify({ name: 'watchlists.v1', writer: null }) });
+      }
+      close() {}
+    }
+    storage.setStorageTransportForTest(async (url, init) => {
+      if (url === '/api/settings') return { status: 200, json: async () => ({ values: { 'watchlists.v1': server.doc } }) };
+      if (init.method === 'PUT' && url.endsWith('/watchlists.v1')) {
+        server.doc = JSON.parse(init.body as string);
+        server.puts.push(server.doc);
+      }
+      return { status: init.method === 'GET' ? 200 : 204, json: async () => server.doc };
+    });
+    storage.setEventSourceForTest(Stream as unknown as typeof EventSource);
+    await storage.hydrate();
+    const { useStore } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    const names = () => useStore.getState().watchlists.lists.map((l) => l.name);
+    return { useStore, server, change: () => changed(), names };
+  }
+
+  it('shows the new lists', async () => {
+    const { server, change, names } = await setup();
+    expect(names()).toEqual(['Before']);
+    server.doc = list('From outside');
+    change();
+    await vi.waitFor(() => expect(names()).toEqual(['From outside']));
+  });
+
+  it('keeps an edit still waiting to be saved, which is then saved', async () => {
+    const { useStore, server, change, names } = await setup();
+    useStore.getState().renameWatchlist('Before', 'My edit');
+    server.doc = list('From outside');
+    change();
+    // The stored copy has taken the outside change, and the store has not.
+    await vi.waitFor(() => expect(stored('watchlists.v1').lists[0].name).toBe('From outside'));
+    expect(names()).toEqual(['My edit']);
+    await vi.waitFor(() => expect((server.doc as { lists: Array<{ name: string }> }).lists[0]!.name).toBe('My edit'));
+    expect(names()).toEqual(['My edit']);
   });
 });

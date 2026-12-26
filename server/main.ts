@@ -21,6 +21,14 @@
  *                    without a live feed (default 60; minimum 10)
  *   VOST_TELEGRAM_BOT_TOKEN, VOST_TELEGRAM_CHAT_ID  both set: every alert that
  *                       fires is also sent to that Telegram chat (the token is a secret)
+ *   VOST_MCP_TOKEN  optional, at least 16 characters (a secret, never logged or returned): an MCP client that
+ *                   sends it as `Authorization: Bearer <token>` may run server backtests and change alerts
+ *                   through /api/mcp. Unset: the MCP tools only read
+ *   VOST_LLM_URL  optional base URL, including /v1, of an OpenAI-compatible model server (Ollama, LM Studio,
+ *                 llama.cpp, ...), e.g. http://localhost:11434/v1. Turns the assistant on (/api/assistant)
+ *   VOST_LLM_MODEL  optional model the assistant uses by default (else the first one the model server lists)
+ *   VOST_LLM_API_KEY  optional key sent to the model server as `Authorization: Bearer` (a secret, never logged
+ *                     or returned)
  *   VOST_COINMARKETCAP_API_KEY  optional free CoinMarketCap key (a secret, never logged or
  *                       returned): the crypto market lists try CoinMarketCap first, then CoinGecko
  *   VOST_RECORD  the markets the server records at all times (history filled
@@ -44,6 +52,8 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createAlerts, isAlertsPath } from './alerts/index.ts';
+import { readLlmConfig } from './assistant/llm.ts';
+import { createAssistant, handleAssistant, isAssistantPath } from './assistant/route.ts';
 import { createTelegram, readTelegramConfig } from './alerts/telegram.ts';
 import { createApiDeps, handleApi, providerHistory } from './api.ts';
 import { createLibraries } from './pine/libraries.ts';
@@ -56,6 +66,7 @@ import { createPool, ENGINE_BUNDLE } from './jobs/pool.ts';
 import { createJobs } from './jobs/jobs.ts';
 import { handleJobs, isJobsPath } from './jobs/route.ts';
 import { handleSettings, isSettingsPath } from './settings/route.ts';
+import { createSettingsChanges } from './settings/changes.ts';
 import { createDocStore } from './settings/store.ts';
 import { handleStrategyMaker, isStrategyMakerPath } from './strategyMaker/route.ts';
 import { createRelay } from './live/relay.ts';
@@ -67,7 +78,9 @@ import { openCandleStore } from './candles/store.ts';
 import { sendJson } from './respond.ts';
 import { handleStatus } from './status/route.ts';
 import { createStatusService } from './status/scheduler.ts';
+import { handleMcp, isMcpPath, readMcpToken } from './mcp/route.ts';
 import { readTestUpstream, setTestUpstream } from './testUpstream.ts';
+import { themeDocsHtml } from './docsTheme.ts';
 
 try {
   setTestUpstream(readTestUpstream(process.env));
@@ -171,6 +184,21 @@ npm start</pre>
   };
 
   const wantsGzip = TEXT_TYPES.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
+
+  // The manual's pages take the app's theme from the stored settings, so they are read and rewritten here.
+  if (ext === '.html' && filePath.startsWith(path.join(DIST, 'docs') + path.sep)) {
+    try {
+      const html = themeDocsHtml(await readFile(filePath, 'utf8'), await settings.get('prefs.v1'));
+      const body = wantsGzip ? zlib.gzipSync(html) : Buffer.from(html);
+      res.writeHead(200, { ...baseHeaders, ...(wantsGzip ? { 'content-encoding': 'gzip' } : {}), 'content-length': body.length });
+      res.end(body);
+    } catch {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      res.end('Not found');
+    }
+    return;
+  }
+
   if (wantsGzip) {
     try {
       const buf = await readFile(filePath);
@@ -250,7 +278,8 @@ await jobs.start();
 const jobsDeps = { jobs, store: jobsStore, log: (line: string) => console.log(line) };
 
 const settings = createDocStore({ dir: path.join(DATA_DIR, 'settings'), log: (line) => console.log(line) });
-const settingsDeps = { store: settings, archiveDir: DATA_DIR, log: (line: string) => console.log(line) };
+const settingsChanges = createSettingsChanges();
+const settingsDeps = { store: settings, archiveDir: DATA_DIR, log: (line: string) => console.log(line), changes: settingsChanges };
 const settingsCount = Object.keys(await settings.list()).length;
 
 const images = await createImageStore({ dir: path.join(DATA_DIR, 'images'), log: (line) => console.log(line) });
@@ -259,6 +288,11 @@ const strategyMakerDir = path.join(DATA_DIR, 'strategy-maker');
 const strategyMaker = createDocStore({ dir: strategyMakerDir, log: (line) => console.log(line) });
 const strategyMakerDeps = { store: strategyMaker, archiveDir: DATA_DIR, log: (line: string) => console.log(line) };
 const strategyMakerCount = Object.keys(await strategyMaker.list()).filter((name) => name.startsWith('set-')).length;
+const mcpToken = readMcpToken(process.env, (line) => console.warn(line));
+const mcpDeps = { version, token: mcpToken, tools: { api: apiDeps, alerts: alerts.service, settings, settingsChanges, status, jobs }, log: (line: string) => console.log(line) };
+const llmConfig = readLlmConfig(process.env, (line) => console.warn(line));
+// The plain fetch: the market-data test hook does not apply to the model server.
+const assistantDeps = createAssistant({ config: llmConfig, tools: mcpDeps.tools, fetch: globalThis.fetch, log: (line) => console.log(line) });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
@@ -277,6 +311,12 @@ const server = http.createServer(async (req, res) => {
 
   // The strategy maker's data is same-origin only too.
   if (isStrategyMakerPath(url.pathname)) return void handleStrategyMaker(req, res, url, strategyMakerDeps);
+
+  // MCP is same-origin only too (and open to any client that sends no Origin).
+  if (isMcpPath(url.pathname)) return void handleMcp(req, res, url, mcpDeps);
+
+  // The assistant is same-origin only too.
+  if (isAssistantPath(url.pathname)) return void handleAssistant(req, res, url, assistantDeps);
 
   // Pine libraries: reads get the usual CORS grant, writes are same-origin only.
   if (isPineLibrariesPath(url.pathname)) return void handlePineLibraries(req, res, url, pineLibraries, (line) => console.log(line));
@@ -326,6 +366,8 @@ server.listen(PORT, HOST, () => {
   console.log(`  → http://localhost:${PORT}`);
   console.log(`  → market data: /api/providers, /api/history, /api/symbols, /api/search, /api/status`);
   console.log(`  → live candles: /api/live`);
+  console.log(`  → MCP (AI apps): /api/mcp (actions ${mcpToken ? 'on' : 'off'})`);
+  console.log(`  → assistant: /api/assistant (model ${llmConfig ? new URL(llmConfig.url).host : 'off'})`);
   console.log(`  → price alerts: /api/alerts (stored in ${DATA_DIR}; Telegram ${telegram.configured ? 'on' : 'off'})`);
   console.log(`  → pine libraries: /api/pine/libraries (${pineLibraries.count} stored in ${DATA_DIR})`);
   console.log(`  → pine indicators: /api/pine/indicators (${pineIndicators.count} stored in ${DATA_DIR})`);
@@ -347,6 +389,7 @@ const shutdown = (): void => {
   pool.close();
   recorder.stop(); // unsubscribes its feeds and aborts its fill, before the relay and the store go
   relay.closeAll(); // ends the streams, so server.close does not wait on them
+  settingsChanges.close();
   candles.close();
   server.close(() => void saved.finally(() => process.exit(0)));
   setTimeout(() => process.exit(0), 2000).unref();
