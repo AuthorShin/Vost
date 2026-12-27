@@ -36,6 +36,8 @@ export interface ProviderAdapter {
   history(ctx: AdapterContext, req: HistoryRequest): Promise<Candle[]>;
   /** The symbol's market, for providers that do not stream (a streaming provider's is known without asking). */
   marketInfo?(ctx: AdapterContext, symbol: string): Promise<MarketInfo>;
+  /** The symbol's market, for providers that know it without asking the exchange (no upstream call, so no health report). */
+  localMarketInfo?(symbol: string): MarketInfo;
   /** Mark price and funding, for providers with `hasPerpStats`. Throws NotFoundError or UpstreamError. */
   perpStats?(ctx: AdapterContext, symbol: string): Promise<PerpStats>;
   /** The full tradable list, for providers with `hasSymbolList`. */
