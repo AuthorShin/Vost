@@ -401,6 +401,6 @@ describe('colour modes', () => {
     const using = (hook: string): string[] => files.filter((f) => readFileSync(`${src}/${f}`, 'utf8').includes(`${hook}()`)).map((f) => f.split('/').pop()!).sort();
     // the look id only chooses a layout
     expect(using('useActiveTheme')).toEqual(['App.tsx', 'ChartRangeBar.tsx', 'TopBar.tsx']);
-    expect(using('useAppearance').length).toBe(10);
+    expect(using('useAppearance').length).toBe(11);
   });
 });

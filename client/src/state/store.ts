@@ -39,6 +39,7 @@ import {
 } from '../lib/layouts';
 import type { HistoryLoading } from '../lib/historyPaging';
 import * as sl from '../lib/savedLayouts';
+import { DEFAULT_SHOWN_TABS, sanitizeShownTabs, type DockTab, type OptionalDockTab } from '../lib/dockTabs';
 import { createChartStore, defaultChartInitial, type ChartEnv, type ChartInitial, type ChartStore } from './chart';
 import type { IndicatorDefault, IndicatorKind, IndicatorSpec } from '../lib/indicatorCompute';
 import { cleanIndicatorDefault, sanitizeIndicatorDefaults, sanitizeIndicatorSpecs } from '../lib/indicatorSettings';
@@ -68,7 +69,7 @@ function toastSource(text: string): string {
   return 'Data';
 }
 
-export type DockTab = 'backtest' | 'optimizer' | 'results';
+export type { DockTab };
 
 
 interface Prefs {
@@ -85,6 +86,8 @@ interface Prefs {
   sidebarWidth?: number;
   pineWidth?: number;
   dockHeight?: number;
+  /** The optional trading tabs the dock shows (see lib/dockTabs). */
+  dockShownTabs?: unknown;
   sidePanel?: SidePanelSection;
   sidePanelCollapsed?: boolean;
   drawingMagnet?: boolean;
@@ -209,6 +212,8 @@ export interface AppState {
   /** Bottom dock UI state (not persisted); the dock starts collapsed on every load. */
   dockTab: DockTab;
   dockCollapsed: boolean;
+  /** The optional trading tabs in the dock's strip (persisted). */
+  dockShownTabs: OptionalDockTab[];
   /** Whether the Pine editor pane is open (not persisted). */
   pineOpen: boolean;
   /** Pane sizes in px as the user last set them (persisted); the layout clamps them to the viewport. */
@@ -346,6 +351,8 @@ export interface AppState {
   /** Fills the active chart's Backtest tab from a strategy maker hand-off and shows the tab. It does not run the backtest. */
   applyBacktestHandoff(h: Handoff): void;
   setDockCollapsed(collapsed: boolean): void;
+  /** Shows or hides an optional trading tab; hiding the selected one selects Balances. */
+  setDockTabShown(tab: OptionalDockTab, shown: boolean): void;
   setSidebarWidth(px: number): void;
   setPineWidth(px: number): void;
   setSidePanel(section: SidePanelSection): void;
@@ -407,6 +414,7 @@ export const useStore = create<AppState>()((set, get) => {
       sidebarWidth: s.sidebarWidth,
       pineWidth: s.pineWidth,
       dockHeight: s.dockHeight,
+      dockShownTabs: s.dockShownTabs,
       sidePanel: s.sidePanel,
       sidePanelCollapsed: s.sidePanelCollapsed,
       drawingMagnet: s.drawingMagnet,
@@ -608,6 +616,7 @@ export const useStore = create<AppState>()((set, get) => {
     timeZone: browserTimeZone(),
     dockTab: 'backtest',
     dockCollapsed: true,
+    dockShownTabs: [...DEFAULT_SHOWN_TABS],
     sidebarWidth: SIDEBAR_DEFAULT,
     pineWidth: PINE_DEFAULT,
     pineOpen: false,
@@ -724,6 +733,7 @@ export const useStore = create<AppState>()((set, get) => {
         sidebarWidth: sanitizeStoredSize(prefs.sidebarWidth, SIDEBAR_DEFAULT),
         pineWidth: sanitizeStoredSize(prefs.pineWidth, PINE_DEFAULT),
         dockHeight: sanitizeStoredSize(prefs.dockHeight, DOCK_DEFAULT),
+        dockShownTabs: sanitizeShownTabs(prefs.dockShownTabs),
         sidePanel: SIDE_PANEL_SECTIONS.includes(prefs.sidePanel as SidePanelSection) ? (prefs.sidePanel as SidePanelSection) : 'watchlist',
         sidePanelCollapsed: typeof prefs.sidePanelCollapsed === 'boolean' ? prefs.sidePanelCollapsed : false,
         drawingMagnet: prefs.drawingMagnet === true,
@@ -1028,6 +1038,12 @@ export const useStore = create<AppState>()((set, get) => {
 
     setDockCollapsed(collapsed) {
       set({ dockCollapsed: collapsed });
+    },
+
+    setDockTabShown(tab, shown) {
+      const next = sanitizeShownTabs(shown ? [...get().dockShownTabs, tab] : get().dockShownTabs.filter((t) => t !== tab));
+      set({ dockShownTabs: next, ...(!shown && get().dockTab === tab ? { dockTab: 'balances' as const } : {}) });
+      persistPrefs();
     },
 
     setSidebarWidth(px) {
