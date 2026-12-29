@@ -212,6 +212,10 @@ The [GEX Profile, Expected Move, GEX Curve and Greek Exposure](options.md#studie
 
 [Flow by Strike](options.md#studies-on-the-chart) has **Side**: **Right** (the start) or **Left**, the chart edge its bars grow from. **Move to left** and **Move to right** in the legend row's menu change the same setting.
 
+#### Options Dashboard position
+
+[Options Dashboard](options.md#studies-on-the-chart) has **Position**: **Top left**, **Top right**, **Bottom left** (the start) or **Bottom right**, the corner of the chart its table stands in.
+
 #### Calculation settings
 
 A Pine script that declares a timeframe also has **Timeframe** (the bars it runs on) and **Wait for timeframe closes** (on: a value shows only where its higher bar closes; off: the last value holds on every chart bar).
