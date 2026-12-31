@@ -36,11 +36,17 @@ Useful scripts:
 | `client/src/lib/workers/` | Web Worker entry point for backtests/optimization |
 | `server/index.mjs`, `server/main.ts` | Zero-dependency Node server (static files + the `/api` routes) |
 | `server/alerts/` | Price alerts: stored list, price watching, `/api/alerts` |
+| `server/trading/` | The Paper account: fill engine, `paper.json`, `/api/trading` |
 | `server/providers/` | One REST adapter per data provider (runs on the server) |
 | `shared/` | Wire types and the provider catalog, imported by both server and client |
 | `examples/` | Sample CSVs for the importer |
 
 ## Adding a data provider
+
+The chart's currency and feed badge come from `shared/markets.ts`. A provider with `supportsLive` is
+treated as round-the-clock crypto with no delay, and needs nothing there beyond a quote asset that
+`quoteAsset` can read from its symbols. Any other provider needs a `marketInfo` method on its adapter,
+and its exchanges, hours and delays (with their source) in the `MARKETS` table.
 
 The server fetches every remote provider's data; the browser only calls `/api/*`. A provider has
 three parts:

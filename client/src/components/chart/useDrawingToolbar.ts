@@ -1,7 +1,10 @@
-import { useCallback, useRef, useState, type MutableRefObject, type RefObject } from 'react';
+import { useCallback, useMemo, useRef, useState, type MutableRefObject, type RefObject } from 'react';
 import type { Rect } from '../../lib/drawingSelection';
 import { CURSOR } from '../../lib/drawingRail';
-import { setStyle, type DrawingsState } from '../../lib/drawings';
+import { scopeKind, type DrawingsState, type ScopeKind } from '../../lib/drawings';
+import { pickValid, VISIBILITY_FIELDS, type TimeframeKind } from '../../lib/drawingStyle';
+import type { Pt } from '../../lib/drawingGeometry';
+import { useStore } from '../../state/store';
 import { pickerFields, withStyleValue, type Pickers } from '../../lib/toolbarPickers';
 import type { DrawingPrimitive } from './drawingPrimitive';
 import { getTool } from './tools';
@@ -15,9 +18,29 @@ export type ToolbarModel = {
   hasSettings: boolean;
   box: Rect;
   area: { width: number; height: number };
+  /** The chart's own buttons (top right), which the toolbar is placed clear of. */
+  buttons: Rect | null;
   pickers: Pickers;
   /** The effective value of each picker's field. */
   values: Record<string, unknown>;
+  /** The tool declares settings, so it has a style that can be saved as its default. */
+  hasStyle: boolean;
+  /** The kind of the chart's timeframe, and the drawing's visibility switches. */
+  kind: TimeframeKind | null;
+  visibility: Record<string, unknown>;
+  /** Where the drawing shows. */
+  scope: ScopeKind;
+};
+
+/** What the toolbar changes on a drawing. */
+export type ToolbarEdits = {
+  setStyleField(id: string, key: string, value: unknown): void;
+  /** Writes several style keys as one undo step. */
+  setStyleFields(id: string, partial: Record<string, unknown>): void;
+  /** Stores the drawing's style as its tool's default. */
+  saveDefault(id: string): void;
+  /** Applies the tool's saved default to the drawing, as one undo step. */
+  applyDefault(id: string): void;
 };
 
 type Deps = {
@@ -28,6 +51,8 @@ type Deps = {
   containerRef: RefObject<HTMLDivElement | null>;
   hiddenRef: MutableRefObject<boolean>;
   toolRef: MutableRefObject<string>;
+  /** The drawing actions' style write. */
+  writeStyle(id: string, partial: Readonly<Record<string, unknown>>): void;
   /** A drag is in progress. */
   isDragging(): boolean;
   /** The settings dialog or the note or table editor is open. */
@@ -39,9 +64,11 @@ type Deps = {
  * primitive calls it (once per frame) on every chart repaint, so the toolbar follows a pan, a zoom, a price-scale drag
  * and a resize. The model changes only when something it shows changed.
  */
-export function useDrawingToolbar({ getState, setState, selectedRef, primRef, containerRef, hiddenRef, toolRef, isDragging, isEditing }: Deps) {
+export function useDrawingToolbar({ getState, setState, selectedRef, primRef, containerRef, hiddenRef, toolRef, writeStyle, isDragging, isEditing }: Deps) {
   const [model, setModel] = useState<ToolbarModel | null>(null);
   const lastRef = useRef('');
+  /** How far the user dragged the toolbar from its spot: kept while the chart lives, whatever is selected. */
+  const [offset, setOffset] = useState<Pt>({ x: 0, y: 0 });
   const depsRef = useRef({ isDragging, isEditing });
   depsRef.current = { isDragging, isEditing };
 
@@ -68,6 +95,7 @@ export function useDrawingToolbar({ getState, setState, selectedRef, primRef, co
       const dy = el.offsetTop;
       const pickers = pickerFields(tool.settings);
       const style = prim.styleValues(d);
+      const own = area.querySelector<HTMLElement>(':scope > .chart-toolbar');
       const values: Record<string, unknown> = {};
       for (const f of Object.values(pickers)) values[f.key] = style[f.key];
       return {
@@ -78,8 +106,13 @@ export function useDrawingToolbar({ getState, setState, selectedRef, primRef, co
         hasSettings: !!tool.settings || !!tool.text,
         box: { left: local.left + dx, right: local.right + dx, top: local.top + dy, bottom: local.bottom + dy },
         area: { width: area.clientWidth, height: area.clientHeight },
+        buttons: own ? { left: own.offsetLeft, right: own.offsetLeft + own.offsetWidth, top: own.offsetTop, bottom: own.offsetTop + own.offsetHeight } : null,
         pickers,
         values,
+        hasStyle: !!tool.settings,
+        kind: prim.timeframeKind(),
+        scope: scopeKind(d),
+        visibility: Object.fromEntries(VISIBILITY_FIELDS.map((f) => [f.key, style[f.key]])),
       };
     }
   }, [getState, selectedRef, primRef, containerRef, hiddenRef, toolRef]);
@@ -103,17 +136,28 @@ export function useDrawingToolbar({ getState, setState, selectedRef, primRef, co
     };
   }, []);
 
-  /** Sets one style value of a drawing, keeping its others: one undo step, and a no-op when it is already that value. */
-  const setStyleField = useCallback(
-    (id: string, key: string, value: unknown) => {
-      const st = getState();
-      const d = st.drawings.find((x) => x.id === id);
-      if (!d) return;
-      const next = setStyle(st, id, withStyleValue(d.style, key, value));
-      if (next !== st) setState(next, true);
-    },
-    [getState, setState],
+  const edits = useMemo<ToolbarEdits>(
+    () => ({
+      setStyleField: (id, key, value) => writeStyle(id, withStyleValue({}, key, value)),
+      setStyleFields: writeStyle,
+      saveDefault: (id) => {
+        const d = getState().drawings.find((x) => x.id === id);
+        const fields = d && getTool(d.tool)?.settings;
+        const prim = primRef.current;
+        if (!d || !fields || !prim) return;
+        useStore.getState().setDrawingDefault(d.tool, pickValid(fields, prim.styleValues(d)));
+      },
+      applyDefault: (id) => {
+        const d = getState().drawings.find((x) => x.id === id);
+        const defaults = useStore.getState().drawingDefaults;
+        if (!d || !Object.prototype.hasOwnProperty.call(defaults, d.tool)) return;
+        // The tool's own keys come from the default; visibility switches and unknown keys stay.
+        const cleared = Object.fromEntries((getTool(d.tool)?.settings ?? []).map((f) => [f.key, undefined]));
+        writeStyle(id, { ...cleared, ...defaults[d.tool] });
+      },
+    }),
+    [writeStyle, getState, primRef],
   );
 
-  return { model, refresh, follow, setStyleField };
+  return { model, refresh, follow, edits, offset, setOffset };
 }

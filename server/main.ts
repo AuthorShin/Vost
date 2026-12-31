@@ -13,11 +13,11 @@
  *   HOST  (default 0.0.0.0)
  *   VOST_STATUS_INTERVAL  seconds between background health checks of the
  *                         exchanges (default 60; 0 turns them off)
- *   VOST_DATA_DIR  folder for the files the server writes: alerts.json,
+ *   VOST_DATA_DIR  folder for the files the server writes: alerts.json, paper.json (the Paper account),
  *                  pine-libraries.json, the settings/ folder (one file per
  *                  setting), the strategy-maker/ folder (marked trades, find form and
- *                  trained model of the strategy maker), the jobs/ folder (one file per server job: its summary and result), the images/ folder (drawing pictures) and the candle store (default <repo>/data; /data in the Docker image)
- *   VOST_ALERT_POLL  seconds between price polls for alerts on providers
+ *                  trained model of the strategy maker), the jobs/ folder (one file per server job: its summary and result), the images/ folder (drawing pictures), the candle store and the options history (default <repo>/data; /data in the Docker image)
+ *   VOST_ALERT_POLL  seconds between price polls for alerts and the Paper account on providers
  *                    without a live feed (default 60; minimum 10)
  *   VOST_TELEGRAM_BOT_TOKEN, VOST_TELEGRAM_CHAT_ID  both set: every alert that
  *                       fires is also sent to that Telegram chat (the token is a secret)
@@ -38,6 +38,9 @@
  *                on Binance, Coinbase and Hyperliquid, every timeframe. `off`
  *                records nothing. Keeps one exchange connection open per series.
  *   VOST_RECORD_BARS  bars kept per recorded series (default 20000; minimum 100)
+ *   VOST_OPTIONS_RECORD  `off` stops the server from recording the BTC and ETH gamma exposure by strike every
+ *                        5 minutes into options-history.sqlite (on by default; it calls Deribit)
+ *   VOST_OPTIONS_RECORD_DAYS  days of that history kept (default 30; at least 1)
  *   VOST_JOB_WORKERS  worker threads that run server jobs on the prebuilt engine bundle
  *                     (server/dist/engine.mjs, made by npm run build): a positive integer
  *                     (default: the CPU count minus one, at least 1)
@@ -71,16 +74,25 @@ import { createDocStore } from './settings/store.ts';
 import { handleStrategyMaker, isStrategyMakerPath } from './strategyMaker/route.ts';
 import { createRelay } from './live/relay.ts';
 import { handleLive } from './live/route.ts';
+import { createOrderFlowRelay } from './live/orderFlowRelay.ts';
+import { handleOrderFlow } from './live/orderFlowRoute.ts';
+import { createTradeHistory } from './live/tradeHistory.ts';
+import { handleTrades } from './live/tradeHistoryRoute.ts';
 import { describeRecord, readRecordConfig, recordedFilter } from './candles/recordConfig.ts';
 import { createRecorder } from './candles/recorder.ts';
 import { adapters } from './providers/index.ts';
 import { openCandleStore } from './candles/store.ts';
+import { openOptionsHistoryStore } from './options/historyStore.ts';
+import { createOptionsRecorder } from './options/recorder.ts';
+import { describeOptionsRecord, readOptionsRecordConfig } from './options/recordConfig.ts';
 import { sendJson } from './respond.ts';
 import { handleStatus } from './status/route.ts';
 import { createStatusService } from './status/scheduler.ts';
+import { createTrading, isTradingPath } from './trading/index.ts';
 import { handleMcp, isMcpPath, readMcpToken } from './mcp/route.ts';
 import { readTestUpstream, setTestUpstream } from './testUpstream.ts';
 import { themeDocsHtml } from './docsTheme.ts';
+import { MIME, TEXT_TYPES } from './staticTypes.ts';
 
 try {
   setTestUpstream(readTestUpstream(process.env));
@@ -93,28 +105,6 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const DIST = path.join(ROOT, 'client', 'dist');
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '0.0.0.0';
-
-const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.txt': 'text/plain; charset=utf-8',
-  '.csv': 'text/csv; charset=utf-8',
-  '.map': 'application/json; charset=utf-8',
-  '.wasm': 'application/wasm',
-};
-
-const TEXT_TYPES = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.map', '.csv']);
 
 let version = '0.0.0';
 try {
@@ -235,7 +225,12 @@ const status = createStatusService({
 const DATA_DIR = path.resolve(process.env.VOST_DATA_DIR || path.join(ROOT, 'data'));
 const candles = await openCandleStore({ dir: DATA_DIR });
 const recordConfig = readRecordConfig(process.env, (line) => console.warn(line));
-const apiDeps = createApiDeps({ candles, coinMarketCapKey: process.env.VOST_COINMARKETCAP_API_KEY?.trim() || undefined, isRecorded: recordedFilter(recordConfig), onOutcome: (provider, feed, result) => status.registry.record(provider, feed, result, 'traffic') });
+const optionsHistory = await openOptionsHistoryStore({ dir: DATA_DIR });
+const optionsRecordConfig = readOptionsRecordConfig(process.env, (line) => console.warn(line));
+const apiDeps = createApiDeps({ candles, optionsHistory, coinMarketCapKey: process.env.VOST_COINMARKETCAP_API_KEY?.trim() || undefined, isRecorded: recordedFilter(recordConfig), onOutcome: (provider, feed, result) => status.registry.record(provider, feed, result, 'traffic') });
+
+const orderFlow = createOrderFlowRelay({ fetch: apiDeps.fetch });
+const tradeHistory = createTradeHistory({ fetch: apiDeps.fetch });
 
 const recorder = createRecorder({
   config: recordConfig,
@@ -244,6 +239,7 @@ const recorder = createRecorder({
   adapters,
   ctx: () => ({ fetch: apiDeps.fetch, symbols: apiDeps.symbols }),
 });
+const optionsRecorder = createOptionsRecorder({ config: optionsRecordConfig, store: optionsHistory, options: apiDeps.options, tradeWindow: apiDeps.tradeWindow, fetch: apiDeps.fetch });
 
 const pollEnv = Number(process.env.VOST_ALERT_POLL ?? 60);
 const telegramConfig = readTelegramConfig(process.env, (line) => console.warn(line));
@@ -252,6 +248,14 @@ console.log(telegramConfig ? `[alerts] telegram on (chat ${telegramConfig.chatId
 const alerts = await createAlerts({
   dataDir: DATA_DIR,
   telegram,
+  pollSeconds: Number.isFinite(pollEnv) ? pollEnv : 60,
+  relay,
+  ctx: () => ({ fetch: apiDeps.fetch, symbols: apiDeps.symbols }),
+});
+
+// The Paper account: pretend money on live prices; it sends nothing to any exchange.
+const trading = await createTrading({
+  dataDir: DATA_DIR,
   pollSeconds: Number.isFinite(pollEnv) ? pollEnv : 60,
   relay,
   ctx: () => ({ fetch: apiDeps.fetch, symbols: apiDeps.symbols }),
@@ -289,7 +293,7 @@ const strategyMaker = createDocStore({ dir: strategyMakerDir, log: (line) => con
 const strategyMakerDeps = { store: strategyMaker, archiveDir: DATA_DIR, log: (line: string) => console.log(line) };
 const strategyMakerCount = Object.keys(await strategyMaker.list()).filter((name) => name.startsWith('set-')).length;
 const mcpToken = readMcpToken(process.env, (line) => console.warn(line));
-const mcpDeps = { version, token: mcpToken, tools: { api: apiDeps, alerts: alerts.service, settings, settingsChanges, status, jobs }, log: (line: string) => console.log(line) };
+const mcpDeps = { version, token: mcpToken, tools: { api: apiDeps, alerts: alerts.service, settings, settingsChanges, status, jobs, trading: trading.service }, log: (line: string) => console.log(line) };
 const llmConfig = readLlmConfig(process.env, (line) => console.warn(line));
 // The plain fetch: the market-data test hook does not apply to the model server.
 const assistantDeps = createAssistant({ config: llmConfig, tools: mcpDeps.tools, fetch: globalThis.fetch, log: (line) => console.log(line) });
@@ -299,6 +303,9 @@ const server = http.createServer(async (req, res) => {
 
   // Alerts are same-origin only: no CORS grant, not even on the preflight.
   if (isAlertsPath(url.pathname)) return void alerts.handle(req, res, url);
+
+  // The Paper account is same-origin only as well.
+  if (isTradingPath(url.pathname)) return void trading.handle(req, res, url);
 
   // Settings are same-origin only too: no CORS grant on any reply.
   if (isSettingsPath(url.pathname)) return void handleSettings(req, res, url, settingsDeps);
@@ -349,6 +356,14 @@ const server = http.createServer(async (req, res) => {
     return handleLive(req, res, url, relay);
   }
 
+  if (url.pathname === '/api/orderflow') {
+    return handleOrderFlow(req, res, url, orderFlow);
+  }
+
+  if (url.pathname === '/api/trades') {
+    return void handleTrades(req, res, url, tradeHistory);
+  }
+
   if (url.pathname === '/api/status') {
     return void handleStatus(req, res, url, status);
   }
@@ -364,11 +379,14 @@ server.listen(PORT, HOST, () => {
   console.log('');
   console.log(`  ▲ Vost v${version} — self-hosted charts & backtesting`);
   console.log(`  → http://localhost:${PORT}`);
-  console.log(`  → market data: /api/providers, /api/history, /api/symbols, /api/search, /api/status`);
+  console.log(`  → market data: /api/providers, /api/history, /api/symbols, /api/search, /api/market-info, /api/status`);
   console.log(`  → live candles: /api/live`);
+  console.log(`  → order flow (trades and order book): /api/orderflow`);
+  console.log(`  → trade history: /api/trades`);
   console.log(`  → MCP (AI apps): /api/mcp (actions ${mcpToken ? 'on' : 'off'})`);
   console.log(`  → assistant: /api/assistant (model ${llmConfig ? new URL(llmConfig.url).host : 'off'})`);
   console.log(`  → price alerts: /api/alerts (stored in ${DATA_DIR}; Telegram ${telegram.configured ? 'on' : 'off'})`);
+  console.log(`  → paper trading: /api/trading (stored in ${DATA_DIR})`);
   console.log(`  → pine libraries: /api/pine/libraries (${pineLibraries.count} stored in ${DATA_DIR})`);
   console.log(`  → pine indicators: /api/pine/indicators (${pineIndicators.count} stored in ${DATA_DIR})`);
   console.log(`  → settings: /api/settings (${settingsCount} stored in ${path.join(DATA_DIR, 'settings')})`);
@@ -377,20 +395,25 @@ server.listen(PORT, HOST, () => {
   console.log(`  → server jobs: /api/jobs (${pool.size} workers; engine bundle ${existsSync(ENGINE_BUNDLE) ? 'present' : 'missing'}; stored in ${path.join(DATA_DIR, 'jobs')})`);
   console.log(`  → candle store: ${`${candles.on ? 'on' : 'off'} (${candles.file})`}`);
   console.log(`  → ${describeRecord(recordConfig, candles.on)}`);
+  console.log(`  → ${describeOptionsRecord(optionsRecordConfig, optionsHistory)}`);
   console.log('');
   status.scheduler.start();
   recorder.start();
+  optionsRecorder.start();
 });
 
 const shutdown = (): void => {
   status.scheduler.stop();
-  const saved = alerts.stop(); // drops its feeds, ends its streams, writes held prices
+  const saved = Promise.all([alerts.stop(), trading.stop()]); // drop their feeds, end their streams, write held prices
   jobs.close(); // no job is written failed: the next start marks the unfinished ones interrupted
   pool.close();
   recorder.stop(); // unsubscribes its feeds and aborts its fill, before the relay and the store go
+  optionsRecorder.stop(); // a load still in flight writes nothing
   relay.closeAll(); // ends the streams, so server.close does not wait on them
+  orderFlow.closeAll();
   settingsChanges.close();
   candles.close();
+  optionsHistory.close();
   server.close(() => void saved.finally(() => process.exit(0)));
   setTimeout(() => process.exit(0), 2000).unref();
 };

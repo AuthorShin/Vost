@@ -8,7 +8,7 @@ New here? Start with [Getting started](getting-started.md).
 |---|---|
 | [Getting started](getting-started.md) | Running Vost, your first chart, the top bar, the side panel and where your settings live |
 | [Charts](charts.md) | The chart, indicators, legend, quick ranges and the Range picker, the zone clock, reset view, screenshot, CSV export, live candles and the connection light |
-| [Timeframes](timeframes.md) | The timeframe picker, built timeframes marked `*`, the Build setting and custom intervals |
+| [Timeframes](timeframes.md) | The interval picker (favourites, typing, the legend list), built timeframes marked `*`, the Build setting and custom intervals |
 | [Layouts](layouts.md) | 1 to 16 charts, the active chart, dividers, the narrow-screen switcher, Sync in layout and named layouts |
 | [Drawings](drawings.md) | Tool families with pop-out lists, favourites, trend lines, rays, rectangles, Fibonacci, text notes, measure, cursor kinds, the eraser, magnet and the touch tools |
 | [Fibonacci and Gann tools](drawing-fib-gann.md) | The time zone, speed resistance fan, circles, spiral, speed resistance arcs, trend-based extension, channel, trend-based time, wedge and pitchfan: placing them, and the Gann box, squares and fan: their levels and their settings |
@@ -16,6 +16,9 @@ New here? Start with [Getting started](getting-started.md).
 | [Volume-based tools](drawing-volume.md) | Anchored VWAP with standard deviation bands, the Fixed range volume profile and the Anchored volume profile: placing them, the point of control, the value area and their settings |
 | [Text and notes](drawing-annotations.md) | Typing a multi-line note, the Text tab, wrapping and alignment, Anchored text that stays on the pane, and the Note, Anchored note, Price note, Callout, Comment, Price label, Signpost and Flag mark tools, the Image tool for pictures, and the Icons, Emojis and Stickers tools: the picker, placing, resizing, rotating and restyling |
 | [Forecasting and measuring tools](drawing-forecast.md) | The Long position, Short position, Forecast, Projection, Bars pattern, Ghost feed, Price range, Date range and Date and price range tools: placing them, the handles, risk, quantity and profit or loss, what the bars after the entry did, the Inputs tab, the forecast's Success or Failure the projection's arc and percent, the bars pattern's copy, mirror and flip, the ghost feed's hand-drawn bars, and the range tools' boxes, arrows and labels |
+| [Options](options.md) | The Options panel for BTC and ETH: expected move, dealer regime, put/call ratio, risk reversal, the largest strikes, the last 24 hours of option flow and its top contracts, and the Levels studies |
+| [Order flow](order-flow.md) | Live trades and the order book: the Orderbook panel's DOM ladder, the Order Book Heatmap on the chart, the Tape view of live trades, which markets have it and what "No order flow for this market" means |
+| [Trading](trading.md) | The Paper account in the bottom panel: balances, positions, open orders, history and portfolio, closing, reversing, editing and cancelling, the Paper menu and reset, and choosing which tabs show |
 | [Alerts](alerts.md) | Price alerts that fire around the clock, the popup, the inbox and Telegram messages |
 | [Watchlist](watchlist.md) | Lists, sections, tags, quotes, the symbol card, symbol search and import and export |
 | [Data](data.md) | Data providers, CSV import, the local library and recorded markets |

@@ -140,6 +140,226 @@ describe('chart layouts in the app store', () => {
     expect(again.getState().charts[c].getState().indicators).toHaveLength(indicatorCount);
   });
 
+  it('the options studies and their settings survive a save and a load through layout.v1', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const chart = chartOf(app).getState();
+    const gex = chart.addIndicator('gex-profile');
+    const move = chart.addIndicator('expected-move');
+    chart.updateIndicator(gex, { params: { expiry: 0 }, style: { plots: { 'gex-profile_Positive': { color: '#112233' } } } });
+    chart.updateIndicator(move, { visible: false });
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === gex || i.id === move)).toMatchObject([
+      { kind: 'gex-profile', params: { expiry: 0 }, visible: true, style: { plots: { 'gex-profile_Positive': { color: '#112233' } } } },
+      { kind: 'expected-move', params: { expiry: 0 }, visible: false },
+    ]);
+  });
+
+  it('the order book heatmap survives a save and a load through layout.v1', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const id = chartOf(app).getState().addIndicator('order-book-heatmap');
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === id)).toMatchObject([{ kind: 'order-book-heatmap', params: {}, visible: true }]);
+  });
+
+  it('the Options Heatmap survives a save and a load through layout.v1', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const id = chartOf(app).getState().addIndicator('options-heatmap');
+    chartOf(app).getState().updateIndicator(id, { style: { plots: { 'options-heatmap_Negative': { visible: false } } } });
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === id)).toMatchObject([
+      { kind: 'options-heatmap', params: {}, visible: true, style: { plots: { 'options-heatmap_Negative': { visible: false } } } },
+    ]);
+  });
+
+  it('Exposure History survives a save and a load through layout.v1, with its style', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const id = chartOf(app).getState().addIndicator('exposure-history');
+    const style = { plots: { 'exposure-history_Above spot': { color: '#112233', width: 3 as const, plotType: 'line' as const } } };
+    chartOf(app).getState().updateIndicator(id, { style });
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === id)).toMatchObject([{ kind: 'exposure-history', params: {}, visible: true, style }]);
+  });
+
+  it('Implied Volatility and Risk Reversal Skew survive a save and a load through layout.v1, with their styles', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const iv = chartOf(app).getState().addIndicator('implied-volatility');
+    const rr = chartOf(app).getState().addIndicator('risk-reversal-skew');
+    const style = { plots: { 'risk-reversal-skew_Zero line': { color: '#112233', width: 3 as const, lineStyle: 'dotted' as const, visible: false } } };
+    chartOf(app).getState().updateIndicator(rr, { style });
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === iv || i.id === rr)).toMatchObject([
+      { kind: 'implied-volatility', params: {}, visible: true },
+      { kind: 'risk-reversal-skew', params: {}, visible: true, style },
+    ]);
+  });
+
+  it('Flow by Strike, its side moved, and Net Flow survive a save and a load through layout.v1, with their styles', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const chart = chartOf(app).getState();
+    const strike = chart.addIndicator('flow-by-strike');
+    const net = chart.addIndicator('net-flow');
+    const strikeStyle = { plots: { 'flow-by-strike_Bearish': { color: '#112233' } } };
+    const netStyle = { plots: { 'net-flow_Net flow': { color: '#445566', width: 3 as const } } };
+    chart.updateIndicator(strike, { params: { side: 1 }, style: strikeStyle });
+    chart.updateIndicator(net, { style: netStyle });
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === strike || i.id === net)).toMatchObject([
+      { kind: 'flow-by-strike', params: { side: 1 }, visible: true, style: strikeStyle },
+      { kind: 'net-flow', params: {}, visible: true, style: netStyle },
+    ]);
+  });
+
+  it('Options Dashboard survives a save and a load through layout.v1, with its position and style', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const id = chartOf(app).getState().addIndicator('options-dashboard');
+    const style = { plots: { 'options-dashboard_Background': { visible: false } } };
+    chartOf(app).getState().updateIndicator(id, { params: { position: 1 }, style });
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === id)).toMatchObject([{ kind: 'options-dashboard', params: { position: 1 }, visible: true, style }]);
+  });
+
+  it('Options Odds Cloud survives a save and a load through layout.v1, with its bands and style', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const id = chartOf(app).getState().addIndicator('odds-cloud');
+    const params = { expiry: 0, inner: 40, middle: 70, outer: 90 };
+    const style = { plots: { 'odds-cloud_Cloud': { color: '#112233' } } };
+    chartOf(app).getState().updateIndicator(id, { params, style });
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === id)).toMatchObject([{ kind: 'odds-cloud', params, visible: true, style }]);
+  });
+
+  it('Strike Breakdown survives a save and a load through layout.v1, with its expiry and style', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const id = chartOf(app).getState().addIndicator('strike-breakdown');
+    const style = { plots: { 'strike-breakdown_Calls': { color: '#112233' } } };
+    chartOf(app).getState().updateIndicator(id, { params: { expiry: 2 }, style });
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === id)).toMatchObject([{ kind: 'strike-breakdown', params: { expiry: 2 }, visible: true, style }]);
+  });
+
+  it('saves and loads Spot Exposures with its expiry and style', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const id = chartOf(app).getState().addIndicator('spot-exposures');
+    const params = { expiry: 0 };
+    const style = { plots: { 'spot-exposures_Spot': { visible: false }, 'spot-exposures_Positive': { color: '#112233' } } };
+    chartOf(app).getState().updateIndicator(id, { params, style });
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === id)).toMatchObject([{ kind: 'spot-exposures', params, visible: true, style }]);
+  });
+
+  it('saves and loads Strike Matrix with its expiries and style', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const id = chartOf(app).getState().addIndicator('strike-matrix');
+    const params = { expiries: 6 };
+    const style = { plots: { 'strike-matrix_Negative': { color: '#112233' } } };
+    chartOf(app).getState().updateIndicator(id, { params, style });
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === id)).toMatchObject([{ kind: 'strike-matrix', params, visible: true, style }]);
+  });
+
+  it('saves and loads Volatility Surface with its expiries and Low colour', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const id = chartOf(app).getState().addIndicator('volatility-surface');
+    const params = { expiries: 2 };
+    const style = { plots: { 'volatility-surface_Low': { color: '#112233' } } };
+    chartOf(app).getState().updateIndicator(id, { params, style });
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === id)).toMatchObject([{ kind: 'volatility-surface', params, visible: true, style }]);
+  });
+
+  it('saves and loads Strike Lanes merged, with its style', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const id = chartOf(app).getState().addIndicator('strike-lanes');
+    const params = { merge: 1 };
+    const style = { plots: { 'strike-lanes_Total': { color: '#112233' } } };
+    chartOf(app).getState().updateIndicator(id, { params, style });
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === id)).toMatchObject([{ kind: 'strike-lanes', params, visible: true, style }]);
+  });
+
+  it.each([
+    ['iv-term-structure', { position: 3 }, { plots: { 'iv-term-structure_ATM IV': { color: '#112233' } } }],
+    ['iv-smile', { expiry: 3 }, { plots: { 'iv-smile_Forward': { visible: false } } }],
+    ['dvol', {}, { plots: { 'dvol_DVOL': { color: '#112233', width: 3 } } }],
+    ['iv-rank', { position: 0 }, { plots: { 'iv-rank_Gauge': { color: '#112233' } } }],
+  ] as const)('saves and loads %s with its params and style', async (kind, params, style) => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    const id = chartOf(app).getState().addIndicator(kind);
+    chartOf(app).getState().updateIndicator(id, { params: { ...params }, style });
+    vi.advanceTimersByTime(1000);
+
+    const again = await fresh();
+    again.getState().init();
+    expect(chartOf(again).getState().indicators.filter((i) => i.id === id)).toMatchObject([{ kind, params, visible: true, style }]);
+  });
+
   it('each chart keeps its own price scale mode through layout.v1, and a linear chart writes no key', async () => {
     vi.useFakeTimers();
     const app = await fresh();
@@ -157,6 +377,25 @@ describe('chart layouts in the app store', () => {
     again.getState().init();
     const modes = [a, b, c].map((id) => again.getState().charts[id].getState().priceScaleMode);
     expect(modes).toEqual(['linear', 'percent', 'log']);
+  });
+
+  it('each chart keeps its own chart type through layout.v1, and a Candle chart writes no key', async () => {
+    vi.useFakeTimers();
+    const app = await fresh();
+    app.getState().init();
+    app.getState().setArrangement('stacks-1-2');
+    const [a, b, c] = app.getState().chartOrder;
+    app.getState().charts[b].getState().setChartType('heikin-ashi');
+    app.getState().charts[c].getState().setChartType('baseline');
+    vi.advanceTimersByTime(1000);
+    const layout = stored('layout.v1');
+    expect('chartType' in layout.charts[0]).toBe(false);
+    expect(layout.charts.map((x: { chartType?: string }) => x.chartType)).toEqual([undefined, 'heikin-ashi', 'baseline']);
+
+    const again = await fresh();
+    again.getState().init();
+    const types = [a, b, c].map((id) => again.getState().charts[id].getState().chartType);
+    expect(types).toEqual(['candle', 'heikin-ashi', 'baseline']);
   });
 
   it('a saved layout wins over prefs.v1 for the charts; the app-wide prefs still come from prefs.v1', async () => {

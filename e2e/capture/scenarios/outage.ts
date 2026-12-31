@@ -11,7 +11,7 @@ export const outage: Scenario = {
   viewports: ['desktop'],
   async run(ctx) {
     const { page } = ctx;
-    const binanceLive = () => page.locator('.conn-provider', { hasText: 'Binance' }).locator('.conn-row', { hasText: 'Live stream' });
+    const binanceLive = () => page.locator('.conn-provider', { has: page.locator('.conn-provider-name', { hasText: /^Binance$/ }) }).locator('.conn-row', { hasText: 'Live stream' });
     const testNow = async (): Promise<void> => {
       await page.locator('.conn-test', { hasText: 'Test now' }).click();
     };
@@ -27,7 +27,7 @@ export const outage: Scenario = {
         await page.goto('/');
         await ctx.waitForChart();
         await page.locator('.topbar select').first().selectOption('binance');
-        await page.locator('.chart-legend .legend-title', { hasText: 'Binance · BTCUSDT · 1h' }).waitFor();
+        await page.locator('.chart-legend .legend-title', { hasText: 'Binance · BINANCE:BTCUSDT · 1h' }).waitFor();
         // A page reload would clear this marker.
         await page.evaluate(() => ((window as unknown as { __noReload: boolean }).__noReload = true));
         navigations = 0;

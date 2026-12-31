@@ -31,6 +31,8 @@ export interface ScenarioContext {
   requests: readonly string[];
   /** Writes `<scenario>-<name>-<viewport>.txt` and returns its path. */
   writeText(name: string, text: string): Promise<string>;
+  /** Like `writeText`, for any extension: writes `<scenario>-<name>-<viewport>.<extension>`. */
+  writeFile(name: string, extension: string, data: string): Promise<string>;
   /** The server's saved settings (what the app keeps): seed with `put`, then `goto` or reload; read what the page saved with `get` (null when none). */
   settings: {
     get(name: string): Promise<unknown>;
@@ -142,8 +144,11 @@ export async function runScenario(opts: RunOptions): Promise<string[]> {
     settings,
     strategyMaker,
     async writeText(name, text) {
-      const file = path.join(outDir, `${[scenario.name, name, viewport].join('-')}.txt`);
-      await writeFile(file, text);
+      return this.writeFile(name, 'txt', text);
+    },
+    async writeFile(name, extension, data) {
+      const file = path.join(outDir, `${[scenario.name, name, viewport].join('-')}.${extension}`);
+      await writeFile(file, data);
       written.push(file);
       return file;
     },
@@ -151,6 +156,7 @@ export async function runScenario(opts: RunOptions): Promise<string[]> {
       await step('wait for chart', async () => {
         await page.locator('.chart-container canvas').first().waitFor({ state: 'visible' });
         await page.locator('.chart-legend .legend-title', { hasText: 'DEMO' }).waitFor({ state: 'visible' });
+        await page.locator('.chart-container[data-switching]').waitFor({ state: 'detached' });
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
       });
     },

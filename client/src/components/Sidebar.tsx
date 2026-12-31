@@ -1,34 +1,31 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { INDICATOR_META, type IndicatorKind } from '../lib/indicatorCompute';
+import { useEffect, useRef } from 'react';
+import { INDICATOR_META } from '../lib/indicatorCompute';
+import { isPaintedStudy } from '../lib/paintedStudies';
+import { IndicatorInlineParams } from './IndicatorParamRows';
 import { downloadFile, candlesToCsv, sanitizeFileName } from '../lib/export';
 import { fmtNum, fmtTime } from '../lib/format';
+import { AlertsPanel } from './AlertsPanel';
 import { AssistantPanel } from './AssistantPanel';
-import { IndicatorSettingsDialog } from './IndicatorSettingsDialog';
 import { ObjectTree } from './ObjectTree';
+import { OptionsPanel } from './options/OptionsPanel';
+import { OrderbookPanel } from './orderbook/OrderbookPanel';
 import { SymbolCard } from './SymbolCard';
 import { Watchlist } from './Watchlist';
 import { useStore } from '../state/store';
 import { selectBars } from '../state/chart';
-import { SIDE_SECTIONS } from './SideRail';
+import { SIDE_SECTIONS } from './sideSections';
 import { useDialogKeys } from '../lib/useDialogKeys';
 import { useChart } from '../state/chartContext';
-import { pineIndicatorName } from '../lib/pine/title';
-
-/** OpenMarket scrolls the body under a fixed header; Classic scrolls the whole panel, with no wrapper. */
-function PanelBody({ wrap, children }: { wrap: boolean; children: ReactNode }) {
-  return wrap ? <div className="drawer-body">{children}</div> : <Fragment>{children}</Fragment>;
-}
+import { indicatorName } from './indicatorName';
 
 export function Sidebar({
   onImportCsv,
   drawer,
-  openMarket = false,
   onCollapse,
 }: {
   onImportCsv: () => void;
   drawer?: { onClose: () => void };
-  openMarket?: boolean;
-  /** Closes the desktop panel from its header (OpenMarket only; Classic's desktop panel has no header). */
+  /** Closes the desktop panel from its header. */
   onCollapse?: () => void;
 }) {
   const asideRef = useRef<HTMLElement>(null);
@@ -53,11 +50,11 @@ export function Sidebar({
   const saveCurrentDataset = useChart((s) => s.saveCurrentDataset);
   const activateDataset = useChart((s) => s.activateDataset);
   const removeDataset = useChart((s) => s.removeDataset);
-  const addIndicator = useChart((s) => s.addIndicator);
   const openPineEditor = useStore((s) => s.openPineEditor);
+  const openIndicatorBrowser = useStore((s) => s.openIndicatorBrowser);
   const removeIndicator = useChart((s) => s.removeIndicator);
-  /** The indicator whose settings dialog is open (one at a time). */
-  const [settingsId, setSettingsId] = useState<string | null>(null);
+  // The chart shows the dialog, so it stays open (popped out) when this panel or drawer closes.
+  const setSettingsId = useChart((s) => s.openIndicatorSettings);
   const updateIndicator = useChart((s) => s.updateIndicator);
   const section = useStore((s) => s.sidePanel);
   const setSidePanel = useStore((s) => s.setSidePanel);
@@ -72,8 +69,9 @@ export function Sidebar({
       ref={asideRef}
       {...(drawer ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Sidebar' } : {})}
     >
-      {(drawer || openMarket) && (() => {
-        const sections = (
+      <div className="drawer-head">
+        <div className="drawer-head-main">
+          <span className="drawer-title">{SIDE_SECTIONS.find((sec) => sec.id === section)?.name}</span>
           <span className="drawer-sections" role="group" aria-label="Section">
             {SIDE_SECTIONS.map((sec) => (
               <button
@@ -89,30 +87,19 @@ export function Sidebar({
               </button>
             ))}
           </span>
-        );
-        return (
-          <div className="drawer-head">
-            {openMarket ? (
-              <div className="drawer-head-main">
-                <span className="drawer-title">{SIDE_SECTIONS.find((sec) => sec.id === section)?.name}</span>
-                {sections}
-              </div>
-            ) : (
-              sections
-            )}
-            <button
-              ref={closeRef}
-              className={openMarket ? 'ghost icon drawer-close' : 'ghost icon'}
-              onClick={drawer ? drawer.onClose : onCollapse}
-              aria-label="Close sidebar"
-              title={drawer ? 'Close (Esc)' : 'Close'}
-            >
-              ✕
-            </button>
-          </div>
-        );
-      })()}
-      <PanelBody wrap={openMarket}>
+        </div>
+        <button
+          ref={closeRef}
+          className="ghost icon drawer-close"
+          onClick={drawer ? drawer.onClose : onCollapse}
+          aria-label="Close sidebar"
+          title={drawer ? 'Close (Esc)' : 'Close'}
+        >
+          ✕
+        </button>
+      </div>
+      {/* The body scrolls under the fixed header. */}
+      <div className="drawer-body">
       {section === 'data' && (<>
       <section className="sidebar-section">
         <div className="sidebar-title">
@@ -219,7 +206,7 @@ export function Sidebar({
         </section>
       )}
 
-      {section === 'objects' && <ObjectTree />}
+      {section === 'objects' && <ObjectTree onCloseDrawer={drawer?.onClose} />}
 
       {section === 'indicators' && (
       <section className="sidebar-section" style={{ borderBottom: 'none' }}>
@@ -229,23 +216,23 @@ export function Sidebar({
         </div>
         {indicators.map((spec) => {
           const meta = INDICATOR_META[spec.kind];
-          const name =
-            spec.kind === 'pine'
-              ? pineIndicatorName(spec.source ?? '', pineRuns[spec.id]?.result?.declaration.title)
-              : meta.name;
+          const name = indicatorName(spec, pineRuns[spec.id]?.result?.declaration.title);
           return (
             <div className="indicator-item" key={spec.id}>
               <div className="indicator-head">
-                <button
-                  className="indicator-color"
-                  style={{ background: spec.color }}
-                  title="Change colour"
-                  onClick={() => {
-                    const palette = ['#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16', '#f97316', '#14b8a6', '#eab308', '#3b82f6'];
-                    const idx = palette.indexOf(spec.color);
-                    updateIndicator(spec.id, { color: palette[(idx + 1) % palette.length] });
-                  }}
-                />
+                {/* A study the chart paints itself takes its colours from its Style tab rows: the swatch would change nothing. */}
+                {!isPaintedStudy(spec.kind) && (
+                  <button
+                    className="indicator-color"
+                    style={{ background: spec.color }}
+                    title="Change colour"
+                    onClick={() => {
+                      const palette = ['#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16', '#f97316', '#14b8a6', '#eab308', '#3b82f6'];
+                      const idx = palette.indexOf(spec.color);
+                      updateIndicator(spec.id, { color: palette[(idx + 1) % palette.length] });
+                    }}
+                  />
+                )}
                 <span className="indicator-name" title={`${name} - ${meta.description}`}>
                   {name}
                 </span>
@@ -276,74 +263,36 @@ export function Sidebar({
                   ✕
                 </button>
               </div>
-              {meta.params.length > 0 && (
-                <div className="indicator-params">
-                  {meta.params.map((p) => (
-                    <label className="param-field" key={p.key}>
-                      {p.label}
-                      <input
-                        type="number"
-                        value={spec.params[p.key] ?? p.default}
-                        min={p.min}
-                        max={p.max}
-                        step={p.step ?? (p.type === 'int' ? 1 : 0.1)}
-                        onChange={(ev) => {
-                          const v = Number(ev.target.value);
-                          if (Number.isFinite(v)) updateIndicator(spec.id, { params: { [p.key]: v } });
-                        }}
-                      />
-                    </label>
-                  ))}
-                </div>
-              )}
+              {meta.params.length > 0 && <IndicatorInlineParams spec={spec} onParam={(k, v) => updateIndicator(spec.id, { params: { [k]: v } })} />}
             </div>
           );
         })}
 
-        {settingsId && indicators.some((i) => i.id === settingsId) && <IndicatorSettingsDialog id={settingsId} onClose={() => setSettingsId(null)} />}
-
-        <AddIndicator
-          onAdd={(kind) => {
-            const id = addIndicator(kind);
-            if (kind === 'pine') {
-              drawer?.onClose();
-              openPineEditor(id);
-            }
-          }}
-        />
+        <div className="add-indicator-row">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={(e) => {
+              // The browser gives the focus back to what holds it now: the drawer's opener once the drawer closes.
+              if (drawer) drawer.onClose();
+              else e.currentTarget.focus();
+              openIndicatorBrowser();
+            }}
+          >
+            Add indicator
+          </button>
+        </div>
       </section>
       )}
 
-      {section === 'assistant' && <AssistantPanel onOpenEditor={drawer?.onClose} />}
-      </PanelBody>
-    </aside>
-  );
-}
+      {section === 'options' && <OptionsPanel />}
 
-function AddIndicator({ onAdd }: { onAdd: (kind: IndicatorKind) => void }) {
-  const kinds: IndicatorKind[] = ['sma', 'ema', 'bb', 'vwap', 'volume', 'rsi', 'macd', 'pine'];
-  return (
-    <div className="add-indicator-row">
-      <select
-        id="add-indicator-select"
-        defaultValue=""
-        onChange={(ev) => {
-          const kind = ev.target.value as IndicatorKind;
-          if (kind) {
-            onAdd(kind);
-            ev.target.value = '';
-          }
-        }}
-      >
-        <option value="" disabled>
-          Add indicator…
-        </option>
-        {kinds.map((k) => (
-          <option key={k} value={k}>
-            {INDICATOR_META[k].name}
-          </option>
-        ))}
-      </select>
-    </div>
+      {section === 'orderbook' && <OrderbookPanel />}
+
+      {section === 'alerts' && <AlertsPanel />}
+
+      {section === 'assistant' && <AssistantPanel onOpenEditor={drawer?.onClose} />}
+      </div>
+    </aside>
   );
 }

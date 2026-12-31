@@ -1,12 +1,18 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import http from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_BARS, TIMEFRAMES } from '../shared/market.ts';
 import { PROVIDER_CATALOG } from '../shared/providerCatalog.ts';
-import { createApiDeps, handleApi, providerHistory } from './api.ts';
+import { createApiDeps, handleApi, providerHistory, type ApiDeps } from './api.ts';
+import { OPTIONS_CACHE_MS } from './options/cache.ts';
+import { OPTIONS_HISTORY_MAX_ROWS } from './options/historyQuery.ts';
+import { openOptionsHistoryStore, type OptionsHistoryStore } from './options/historyStore.ts';
+import { PERP_STATS_CACHE_MS } from './providers/perpStatsCache.ts';
+import type { FetchFn } from './providers/upstream.ts';
 import { openCandleStore } from './candles/store.ts';
 import { fakeFetch, type FakeFetch } from './providers/testing.ts';
 
@@ -54,7 +60,7 @@ describe('GET /api/providers', () => {
     expect(r.status).toBe(200);
     expect(r.body).toEqual(PROVIDER_CATALOG);
     expect(r.headers.get('cache-control')).toBe('no-store');
-    expect(r.body.map((p: { id: string }) => p.id)).toEqual(['binance', 'coinbase', 'kraken', 'bybit', 'okx', 'hyperliquid-perps', 'hyperliquid-spot', 'yahoo']);
+    expect(r.body.map((p: { id: string }) => p.id)).toEqual(['binance', 'coinbase', 'kraken', 'bybit', 'okx', 'mexc', 'gate', 'binance-perps', 'bybit-perps', 'okx-perps', 'hyperliquid-perps', 'hyperliquid-spot', 'yahoo', 'cn-hk']);
     expect(JSON.stringify(r.body)).not.toMatch(/https?:\/\//);
   });
 });
@@ -111,7 +117,7 @@ describe('GET /api/history', () => {
   it('every provider refuses exactly the timeframes it neither has nor can build (400), before any upstream call', async () => {
     for (const info of PROVIDER_CATALOG) {
       for (const tf of TIMEFRAMES.filter((t) => !info.timeframes.includes(t) && !info.builtTimeframes.includes(t))) {
-        const r = await get(`/api/history?provider=${info.id}&symbol=A&timeframe=${tf}&bars=5`);
+        const r = await get(`/api/history?provider=${info.id}&symbol=${encodeURIComponent(info.defaultSymbol)}&timeframe=${tf}&bars=5`);
         expect(r.status, `${info.id} ${tf}`).toBe(400);
       }
     }
@@ -122,7 +128,7 @@ describe('GET /api/history', () => {
     upstream = () => new Response('x', { status: 404 }); // any non-400 answer proves the adapter took the timeframe
     for (const info of PROVIDER_CATALOG) {
       for (const tf of [...info.timeframes, ...info.builtTimeframes]) {
-        const r = await get(`/api/history?provider=${info.id}&symbol=A&timeframe=${tf}&bars=5`);
+        const r = await get(`/api/history?provider=${info.id}&symbol=${encodeURIComponent(info.defaultSymbol)}&timeframe=${tf}&bars=5`);
         expect(r.status, `${info.id} ${tf}`).not.toBe(400);
       }
     }
@@ -552,5 +558,525 @@ describe('history source', () => {
     expect(r.status).toBe(400);
     expect(r.body.error).toMatch(/native or built/);
     expect(current.urls).toEqual([]);
+  });
+});
+
+describe('China and Hong Kong', () => {
+  it('builds 2h from hourly bars, counted from the 9:30 open', async () => {
+    // Shanghai, 2024-12-23: the four hourly bars, stamped with their ends.
+    const ends = ['10:30', '11:30', '14:00', '15:00'];
+    // Both sources answer: an earlier test may have left the adapter resting Eastmoney.
+    upstream = (u) =>
+      u.hostname.endsWith('eastmoney.com')
+        ? { rc: 0, data: { klines: ends.map((t) => `2024-12-23 ${t},1,2,3,0.5,10,0`) } }
+        : { code: 0, data: { sh600519: { m60: ends.map((t) => [`20241223${t.replace(':', '')}`, '1', '2', '3', '0.5', '10']) } } };
+    const r = await get('/api/history?provider=cn-hk&symbol=SSE:600519&timeframe=2h&bars=10');
+    expect(r.status).toBe(200);
+    const local = (t: number) => new Date((t + 8 * 3600) * 1000).toISOString().slice(11, 16);
+    // The documented limit: buckets ignore the lunch break, so 13:00 falls into 11:30-13:30.
+    expect(r.body.map((c: { time: number; volume: number }) => [local(c.time), c.volume])).toEqual([['09:30', 20], ['11:30', 10], ['13:30', 10]]);
+  });
+
+  it('answers market facts without an upstream call or a health report', async () => {
+    const r = await get('/api/market-info?provider=cn-hk&symbol=HKEX:00700');
+    expect(r.body).toMatchObject({ exchange: 'Hong Kong Exchange', marketId: 'HKEX', currency: 'HKD', live: false, delayMinutes: 15 });
+    expect(current.urls).toEqual([]);
+    expect(outcomes).toEqual([]);
+  });
+
+  it('answers 400 for a symbol outside the grammar', async () => {
+    const r = await get('/api/history?provider=cn-hk&symbol=AAPL&timeframe=1d&bars=10');
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/SSE:600519/);
+  });
+});
+
+describe('GET /api/market-info', () => {
+  const START = Date.parse('2026-06-10T07:00:00Z') / 1000;
+  const meta = { currency: 'EUR', exchangeName: 'GER', fullExchangeName: 'XETRA', exchangeTimezoneName: 'Europe/Berlin', currentTradingPeriod: { regular: { start: START, end: START + 30600 } } };
+  const chart = { chart: { result: [{ meta, timestamp: [START], indicators: { quote: [{ open: [1], high: [2], low: [1], close: [2], volume: [3] }] } }], error: null } };
+
+  it('asks Yahoo for a symbol it has not seen', async () => {
+    upstream = () => chart;
+    const r = await get('/api/market-info?provider=yahoo&symbol=SAP.DE');
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ exchange: 'XETRA', marketId: 'XETR', currency: 'EUR', timeZone: 'Europe/Berlin', sessionStart: START, delayMinutes: 15, live: false });
+    expect(current.urls).toHaveLength(1);
+    expect(outcomes).toEqual([{ provider: 'yahoo', feed: 'history', ok: true }]);
+  });
+
+  it('answers a streaming provider from the catalog, with no upstream call', async () => {
+    const r = await get('/api/market-info?provider=binance&symbol=BTCUSDT');
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ exchange: 'Binance', currency: 'USDT', live: true, delayMinutes: 0, sessionStart: null });
+    expect(current.urls).toEqual([]);
+  });
+
+  it('is filled by a history fetch and then asks nothing more', async () => {
+    const deps = createApiDeps({ fetch: current.fetch });
+    const srv = http.createServer((req, res) => void handleApi(req, res, new URL(req.url!, 'http://x'), deps));
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    try {
+      upstream = () => chart;
+      expect((await fetch(`${url}/api/history?provider=yahoo&symbol=SAP.DE&timeframe=1d&bars=5`)).status).toBe(200);
+      const r = await fetch(`${url}/api/market-info?provider=yahoo&symbol=sap.de`);
+      expect(await r.json()).toMatchObject({ marketId: 'XETR', currency: 'EUR' });
+      expect(current.urls).toHaveLength(1);
+      // Past 15 minutes the facts are asked again.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(Date.now() + 16 * 60_000);
+      await fetch(`${url}/api/market-info?provider=yahoo&symbol=SAP.DE`);
+      expect(current.urls).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+      await new Promise<void>((r) => srv.close(() => r()));
+    }
+  });
+
+  it.each([
+    ['an unknown provider', 'provider=nope&symbol=A', /Unknown provider/],
+    ['a missing symbol', 'provider=yahoo', /Missing symbol/],
+  ])('answers 400 for %s', async (_name, qs, message) => {
+    const r = await get(`/api/market-info?${qs}`);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(message);
+    expect(current.urls).toEqual([]);
+  });
+
+  it.each([
+    ['with HTTP 404', () => new Response('{"chart":{"result":null}}', { status: 404 })],
+    ['in the answer', () => ({ chart: { result: null, error: { code: 'Not Found', description: 'No data found' } } })],
+  ])('answers 404 for a symbol Yahoo has no chart for, %s', async (_name, reply) => {
+    upstream = reply;
+    const r = await get('/api/market-info?provider=yahoo&symbol=%5ESTOXX50E');
+    expect(r.status).toBe(404);
+    expect(r.body.error).toMatch(/No data for "\^STOXX50E"/);
+  });
+
+  it('is named by the unknown-route message', async () => {
+    expect((await get('/api/whatever')).body.error).toMatch(/\/api\/market-info/);
+  });
+});
+
+/** One `/api/perp-stats` request through the handler, without a socket. */
+async function queryPerp(deps: ApiDeps): Promise<unknown> {
+  let body = '';
+  const res = { on: () => res, writeHead: () => res, setHeader: () => res, end: (chunk: string) => void (body = chunk) };
+  await handleApi({ method: 'GET' } as http.IncomingMessage, res as unknown as http.ServerResponse, new URL('http://x/api/perp-stats?provider=binance-perps&symbol=BTCUSDT'), deps);
+  return JSON.parse(body);
+}
+
+describe('GET /api/perp-stats', () => {
+  const NEXT = 1_800_000_000_000;
+  /** One upstream that answers every exchange's funding call in its real shape. */
+  const exchanges = (u: URL): unknown => {
+    if (u.pathname === '/fapi/v1/premiumIndex') return { markPrice: '100.5', lastFundingRate: '0.0001', nextFundingTime: NEXT };
+    if (u.pathname === '/v5/market/tickers') return { retCode: 0, result: { list: [{ markPrice: '100.5', fundingRate: '0.0001', nextFundingTime: String(NEXT) }] } };
+    if (u.pathname === '/api/v5/public/funding-rate') return { code: '0', data: [{ fundingRate: '0.0001', fundingTime: String(NEXT) }] };
+    if (u.pathname === '/api/v5/public/mark-price') return { code: '0', data: [{ markPx: '100.5' }] };
+    if (u.pathname === '/info') return [{ universe: [{ name: 'BTC' }] }, [{ markPx: '100.5', funding: '0.0001' }]];
+    throw new Error(`unexpected ${u}`);
+  };
+
+  /** A server whose cache lives across requests, unlike the per-request one above. */
+  async function withServer(run: (ask: (qs: string) => Promise<{ status: number; body: any }>) => Promise<void>): Promise<void> {
+    const deps = createApiDeps({ fetch: current.fetch, onOutcome: (provider, feed, r) => outcomes.push({ provider, feed, ok: r.ok }) });
+    const srv = http.createServer((req, res) => void handleApi(req, res, new URL(req.url!, 'http://x'), deps));
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    try {
+      await run(async (qs) => {
+        const res = await fetch(`${url}/api/perp-stats?${qs}`);
+        return { status: res.status, body: await res.json() };
+      });
+    } finally {
+      vi.useRealTimers();
+      await new Promise<void>((r) => srv.close(() => r()));
+    }
+  }
+
+  it.each([
+    ['binance-perps', 'BTCUSDT', 1],
+    ['bybit-perps', 'BTCUSDT', 1],
+    ['okx-perps', 'BTC-USDT-SWAP', 2],
+    ['hyperliquid-perps', 'BTC', 1],
+  ])('answers %s from the cache inside the window, then asks again', async (id, symbol, calls) => {
+    upstream = exchanges;
+    await withServer(async (ask) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const first = await ask(`provider=${id}&symbol=${symbol}`);
+      expect(first).toMatchObject({ status: 200, body: { markPrice: 100.5, fundingRate: 0.0001 } });
+      vi.setSystemTime(Date.now() + PERP_STATS_CACHE_MS - 1);
+      expect((await ask(`provider=${id}&symbol=${symbol.toLowerCase()}`)).body).toEqual(first.body);
+      expect(current.urls).toHaveLength(calls);
+      vi.setSystemTime(Date.now() + 1);
+      await ask(`provider=${id}&symbol=${symbol}`);
+      expect(current.urls).toHaveLength(2 * calls);
+    });
+    expect(outcomes).toEqual([]);
+  });
+
+  it('makes one upstream call for concurrent requests', async () => {
+    let answer!: () => void;
+    const held = new Promise<void>((r) => (answer = r));
+    let asked = 0;
+    const deps = createApiDeps({
+      fetch: (async () => {
+        asked++;
+        await held;
+        return new Response(JSON.stringify({ markPrice: '1', lastFundingRate: '0', nextFundingTime: NEXT }));
+      }) as FetchFn,
+    });
+    const both = [1, 2].map(() => queryPerp(deps));
+    answer();
+    const [a, b] = await Promise.all(both);
+    expect(a).toEqual(b);
+    expect(asked).toBe(1);
+  });
+
+  it('does not cache a failure', async () => {
+    let fail = true;
+    upstream = (u) => (fail ? new Response('blocked', { status: 451 }) : exchanges(u));
+    await withServer(async (ask) => {
+      expect(await ask('provider=binance-perps&symbol=BTCUSDT')).toMatchObject({ status: 502 });
+      fail = false;
+      expect(await ask('provider=binance-perps&symbol=BTCUSDT')).toMatchObject({ status: 200 });
+    });
+  });
+
+  it.each([
+    ['a spot provider', 'provider=binance&symbol=BTCUSDT', /Binance has no funding data/],
+    ['a delayed provider', 'provider=yahoo&symbol=AAPL', /Yahoo Finance has no funding data/],
+    ['a missing symbol', 'provider=binance-perps', /Missing symbol/],
+  ])('answers 400 for %s, without calling upstream', async (_name, qs, message) => {
+    const r = await get(`/api/perp-stats?${qs}`);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(message);
+    expect(current.urls).toEqual([]);
+  });
+
+  it('is named by the unknown-route message', async () => {
+    expect((await get('/api/whatever')).body.error).toMatch(/\/api\/perp-stats/);
+  });
+});
+
+describe('GET /api/options', () => {
+  // A local stub, not the e2e fake: the Docker build typechecks server/ without e2e/.
+  const deribit = (u: URL): unknown => {
+    const method = u.pathname.split('/').pop()!;
+    const currency = u.searchParams.get('currency');
+    const name = `${currency}-1JAN99-100-C`;
+    const results: Record<string, unknown> = {
+      get_instruments: [{ instrument_name: name, strike: 100, option_type: 'call', expiration_timestamp: Date.UTC(2099, 0, 1), contract_size: 1 }],
+      get_book_summary_by_currency: [{ instrument_name: name, bid_price: 0.09, ask_price: 0.11, mark_price: 0.1, mark_iv: 55, open_interest: 10, volume: 1, underlying_price: 100 }],
+      get_last_trades_by_currency_and_time: { trades: [], has_more: false },
+      get_index_price: { index_price: 100 },
+      get_volatility_index_data: { data: [] },
+    };
+    return { jsonrpc: '2.0', result: results[method] };
+  };
+
+  /** One request through the handler, without a socket, against `deps`. */
+  async function ask(deps: ApiDeps, qs: string): Promise<{ status: number; body: any }> {
+    let status = 0;
+    let body = '';
+    const res = { on: () => res, writeHead: (code: number) => ((status = code), res), setHeader: () => res, end: (chunk: string) => void (body = chunk) };
+    await handleApi({ method: 'GET' } as http.IncomingMessage, res as unknown as http.ServerResponse, new URL(`http://x/api/options?${qs}`), deps);
+    return { status, body: JSON.parse(body) };
+  }
+
+  it.each([
+    ['BTC', 'BTC'],
+    ['eth', 'ETH'],
+  ])('answers a snapshot for %s', async (asked, currency) => {
+    upstream = deribit;
+    const r = await get(`/api/options?currency=${asked}`);
+    expect(r.status).toBe(200);
+    expect(Object.keys(r.body).sort()).toEqual(['asOf', 'currency', 'dvol', 'expiries', 'flow', 'instruments', 'spot', 'summary', 'trades']);
+    expect(r.body.currency).toBe(currency);
+    expect(Object.keys(r.body.instruments[0]).sort()).toEqual(['ask', 'bid', 'contractSize', 'delta', 'expiry', 'forward', 'gamma', 'mark', 'markIv', 'name', 'openInterest', 'strike', 'type', 'volume']);
+    expect(r.body.instruments[0].name).toMatch(new RegExp(`^${currency}-`));
+    expect(Object.keys(r.body.summary).sort()).toEqual(['aboveSpot', 'belowSpot', 'expectedMove', 'expectedMoves', 'gexByStrike', 'gexNearest', 'putCallRatio', 'regime', 'riskReversal25', 'topNode', 'totalGex']);
+    expect(current.urls).toHaveLength(5);
+  });
+
+  it.each([
+    ['another currency', 'currency=SOL'],
+    ['no currency', ''],
+  ])('answers 400 naming BTC and ETH for %s, without calling upstream', async (_name, qs) => {
+    const r = await get(`/api/options?${qs}`);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBe('currency must be BTC or ETH');
+    expect(current.urls).toEqual([]);
+  });
+
+  it('answers 502 naming deribit when one of the calls fails', async () => {
+    upstream = (u) => (u.pathname.endsWith('get_index_price') ? new Response('blocked', { status: 451 }) : deribit(u));
+    const r = await get('/api/options?currency=BTC');
+    expect(r.status).toBe(502);
+    expect(r.body.error).toMatch(/^deribit: HTTP 451/);
+  });
+
+  it('shares one set of calls between concurrent requests and the window that follows', async () => {
+    upstream = deribit;
+    const deps = createApiDeps({ fetch: current.fetch });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const [a, b] = await Promise.all([ask(deps, 'currency=BTC'), ask(deps, 'currency=btc')]);
+      expect(a).toEqual(b);
+      expect(current.urls).toHaveLength(5);
+      vi.setSystemTime(Date.now() + OPTIONS_CACHE_MS - 1);
+      await ask(deps, 'currency=BTC');
+      expect(current.urls).toHaveLength(5);
+      await ask(deps, 'currency=ETH');
+      expect(current.urls).toHaveLength(10);
+      vi.setSystemTime(Date.now() + 1);
+      await ask(deps, 'currency=BTC');
+      expect(current.urls).toHaveLength(15);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not cache a failure', async () => {
+    upstream = () => new Response('blocked', { status: 451 });
+    const deps = createApiDeps({ fetch: current.fetch });
+    expect(await ask(deps, 'currency=BTC')).toMatchObject({ status: 502 });
+    upstream = deribit;
+    expect(await ask(deps, 'currency=BTC')).toMatchObject({ status: 200 });
+  });
+
+  it('is named by the unknown-route message', async () => {
+    expect((await get('/api/whatever')).body.error).toMatch(/\/api\/options/);
+  });
+});
+
+describe('GET /api/quotes', () => {
+  const hourly = (open: string, close: string) => [
+    [0, open, '3', '0.5', '2', '9'],
+    [3_600_000, '2', '3', '0.5', close, '9'],
+  ];
+
+  it('answers one entry per item in order, a failed one with its error, and 200', async () => {
+    upstream = (u) => (u.searchParams.get('symbol') === 'BTCUSDT' ? hourly('100', '101.5') : []);
+    const r = await get('/api/quotes?items=binance:NOPE,binance:BTCUSDT');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual([
+      { provider: 'binance', symbol: 'NOPE', error: 'No data returned for NOPE. Check the symbol (e.g. BTCUSDT).' },
+      { provider: 'binance', symbol: 'BTCUSDT', last: 101.5, changePct: 1.5, points: [2, 101.5] },
+    ]);
+    for (const u of current.urls) expect(u).toContain('interval=1h&limit=24');
+  });
+
+  it.each([
+    ['no items', '', /^Missing items$/],
+    ['empty items', '?items=', /^Missing items$/],
+    ['41 items', `?items=${Array.from({ length: 41 }, () => 'binance:BTCUSDT').join(',')}`, /at most 40/],
+    ['an item without a colon', '?items=nocolon', /"nocolon"/],
+    ['an unknown provider', '?items=binance:BTCUSDT,nope:BTC', /Unknown provider in items entry "nope:BTC"/],
+  ])('answers 400 for %s, without calling upstream', async (_name, qs, message) => {
+    const r = await get(`/api/quotes${qs}`);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(message);
+    expect(current.urls).toEqual([]);
+  });
+
+  it('is named by the unknown-route message, with /api/venues', async () => {
+    const { error } = (await get('/api/whatever')).body;
+    expect(error).toMatch(/\/api\/quotes/);
+    expect(error).toMatch(/\/api\/venues/);
+  });
+});
+
+describe('GET /api/venues', () => {
+  it('lists the dollar venues of a coin, names the exchanges that failed and fetches no candles', async () => {
+    upstream = (u) => (u.hostname === 'api.binance.com' ? binanceInfo : new Response('down', { status: 451 }));
+    const r = await get('/api/venues?base=%20btc%20');
+    expect(r.status).toBe(200);
+    expect(r.body.base).toBe('BTC');
+    expect(r.body.venues).toEqual([{ provider: 'binance', symbol: 'BTCUSDT', kind: 'spot', name: 'BINANCE:BTCUSDT' }]);
+    expect(r.body.failed).toEqual(['coinbase', 'kraken', 'bybit', 'okx', 'mexc', 'gate', 'binance-perps', 'bybit-perps', 'okx-perps', 'hyperliquid-perps', 'hyperliquid-spot']);
+    expect(current.urls.join()).not.toMatch(/kline|candle|OHLC/i);
+    expect(outcomes).toContainEqual({ provider: 'binance', feed: 'symbols', ok: true });
+    expect(outcomes).toContainEqual(expect.objectContaining({ provider: 'kraken', feed: 'symbols', ok: false }));
+  });
+
+  it.each([
+    ['a missing base', ''],
+    ['an empty base', '?base='],
+    ['a pair', '?base=BTC/USDT'],
+    ['a long base', `?base=${'A'.repeat(21)}`],
+  ])('answers 400 for %s, without calling upstream', async (_name, qs) => {
+    const r = await get(`/api/venues${qs}`);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBe('base must be a coin such as BTC');
+    expect(current.urls).toEqual([]);
+  });
+
+  it('leaves /api/symbols refusing the exchanges without a symbol list', async () => {
+    const r = await get('/api/symbols?provider=bybit');
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBe('Bybit has no symbol list; use /api/search');
+    expect(current.urls).toEqual([]);
+  });
+});
+
+describe('GET /api/options/history', () => {
+  const NOW = 1_800_000_000; // a multiple of 900
+  let dir: string;
+  let store: OptionsHistoryStore;
+  const row = (time: number) => ({ time, spot: 100, total: 1, above: 2, below: -1, strikes: [[90, -1], [110, 2]] as Array<[number, number]>, atmIv: 0.52, rr25: -0.031 });
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'vost-api-options-'));
+    store = await openOptionsHistoryStore({ dir });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW * 1000);
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  async function ask(qs: string, deps: ApiDeps = createApiDeps({ fetch: current.fetch, optionsHistory: store })): Promise<{ status: number; body: any }> {
+    let status = 0;
+    let body = '';
+    const res = { on: () => res, writeHead: (code: number) => ((status = code), res), setHeader: () => res, end: (chunk: string) => void (body = chunk) };
+    await handleApi({ method: 'GET' } as http.IncomingMessage, res as unknown as http.ServerResponse, new URL(`http://x/api/options/history?${qs}`), deps);
+    return { status, body: JSON.parse(body) };
+  }
+
+  it('answers the last day ascending, with since, and calls no upstream', async () => {
+    for (const t of [NOW, NOW - 2 * 86_400, NOW - 86_400, NOW - 600]) store.upsert('BTC', row(t));
+    const r = await ask('currency=btc');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({
+      currency: 'BTC',
+      interval: 300,
+      from: NOW - 86_400,
+      to: NOW,
+      since: NOW - 2 * 86_400,
+      rows: [row(NOW - 86_400), row(NOW - 600), row(NOW)],
+    });
+    expect(current.urls).toEqual([]);
+  });
+
+  it('clamps to to now, counts the default from back from to, and keeps the last row of each step', async () => {
+    for (const t of [NOW - 900, NOW - 600, NOW - 300, NOW]) store.upsert('ETH', row(t));
+    expect((await ask(`currency=ETH&to=${NOW + 9999}`)).body.to).toBe(NOW);
+    expect((await ask(`currency=ETH&to=${NOW - 600}`)).body).toMatchObject({ from: NOW - 600 - 86_400, to: NOW - 600 });
+    const r = await ask(`currency=ETH&from=${NOW - 900}&step=900`);
+    expect(r.body.rows.map((x: { time: number }) => x.time)).toEqual([NOW - 300, NOW]);
+  });
+
+  it.each([
+    ['another currency', 'currency=SOL', /^currency must be BTC or ETH$/],
+    ['no currency', '', /^currency must be BTC or ETH$/],
+    ['a bad from', 'currency=BTC&from=yesterday', /^from must be a unix time/],
+    ['a bad to', 'currency=BTC&to=-1', /^to must be a unix time/],
+    ['a step that is no multiple of 300', 'currency=BTC&step=450', /^step must be a positive multiple of 300/],
+    ['a zero step', 'currency=BTC&step=0', /^step must be/],
+    ['a step that is no number', 'currency=BTC&step=1h', /^step must be/],
+    ['an empty step', 'currency=BTC&step=', /^step must be/],
+    ['from after to', `currency=BTC&from=${NOW}&to=${NOW - 1}`, /^from must not be after to/],
+    ['from in the future', `currency=BTC&from=${NOW + 1}`, /^from must not be after to/],
+  ])('answers 400 for %s', async (_name, qs, message) => {
+    const r = await ask(qs);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(message);
+  });
+
+  it('answers 400 for more rows than the cap, and 200 for the cap or a larger step', async () => {
+    const first = NOW - OPTIONS_HISTORY_MAX_ROWS * 300;
+    // Seeded in one transaction: a commit per row outlasts the test's time limit on a slow (network) temp directory.
+    const db = new DatabaseSync(store.file);
+    const insert = db.prepare('INSERT INTO history (currency, time, spot, total, above, below, strikes) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    db.exec('BEGIN');
+    for (let i = 0; i <= OPTIONS_HISTORY_MAX_ROWS; i++) {
+      const r = row(first + i * 300);
+      insert.run('BTC', r.time, r.spot, r.total, r.above, r.below, JSON.stringify(r.strikes));
+    }
+    db.exec('COMMIT');
+    db.close();
+    const over = await ask(`currency=BTC&from=${first}`);
+    expect(over.status).toBe(400);
+    expect(over.body.error).toMatch(/limit of 2000 rows; pick a shorter span or a larger step/);
+    const atCap = await ask(`currency=BTC&from=${first + 1}`);
+    expect([atCap.status, atCap.body.rows.length]).toEqual([200, OPTIONS_HISTORY_MAX_ROWS]);
+    expect((await ask(`currency=BTC&from=${first}&step=600`)).status).toBe(200);
+  });
+
+  it('answers 200 with no rows and no since without a store', async () => {
+    const r = await ask('currency=BTC', createApiDeps({ fetch: current.fetch }));
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ since: null, rows: [] });
+  });
+
+  it('is named by the unknown-route message', async () => {
+    expect((await get('/api/whatever')).body.error).toMatch(/\/api\/options\/history/);
+  });
+});
+
+describe('GET /api/options/dvol', () => {
+  const NOW = 1_800_000_000;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW * 1000);
+    upstream = () => ({ result: { data: [[(NOW - 3600) * 1000, 50, 51, 49, 50.5]], continuation: null } });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  async function ask(qs: string, deps: ApiDeps = createApiDeps({ fetch: current.fetch })): Promise<{ status: number; body: any }> {
+    let status = 0;
+    let body = '';
+    const res = { on: () => res, writeHead: (code: number) => ((status = code), res), setHeader: () => res, end: (chunk: string) => void (body = chunk) };
+    await handleApi({ method: 'GET' } as http.IncomingMessage, res as unknown as http.ServerResponse, new URL(`http://x/api/options/dvol?${qs}`), deps);
+    return { status, body: JSON.parse(body) };
+  }
+
+  it.each([
+    ['BTC', 'BTC'],
+    ['eth', 'ETH'],
+  ])('answers the rows in seconds for %s', async (asked, currency) => {
+    const r = await ask(`currency=${asked}&from=${NOW - 7200}&resolution=3600`);
+    expect(r).toEqual({ status: 200, body: { currency, resolution: 3600, from: NOW - 7200, to: NOW, rows: [[NOW - 3600, 50.5]] } });
+  });
+
+  it.each([
+    ['another currency', `currency=SOL&from=${NOW - 60}&resolution=60`, /currency must be BTC or ETH/],
+    ['a from that is no time', `currency=BTC&from=yesterday&resolution=60`, /from must be a unix time/],
+    ['from after to', `currency=BTC&from=${NOW - 60}&to=${NOW - 120}&resolution=60`, /from must not be after to/],
+    ['a span over the row cap', `currency=BTC&from=0&resolution=60`, /limit of 10000 rows/],
+    ['no resolution', `currency=BTC&from=${NOW - 60}`, /resolution must be/],
+  ])('answers 400 for %s', async (_name, qs, message) => {
+    const r = await ask(qs);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(message);
+    expect(current.urls).toEqual([]);
+  });
+
+  it('asks Deribit once for the same range twice within a minute, and once for two requests at the same time', async () => {
+    const deps = createApiDeps({ fetch: current.fetch });
+    const qs = `currency=BTC&from=${NOW - 7200}&resolution=3600`;
+    await Promise.all([ask(qs, deps), ask(qs, deps)]);
+    await ask(qs, deps);
+    expect(current.urls).toHaveLength(1);
+  });
+
+  it('answers a Deribit failure as other upstream errors are, and does not keep it', async () => {
+    const deps = createApiDeps({ fetch: current.fetch });
+    const qs = `currency=BTC&from=${NOW - 7200}&resolution=3600`;
+    upstream = () => ({ error: { code: 10028, message: 'too_many_requests' } });
+    const failed = await ask(qs, deps);
+    expect(failed.status).toBe(502);
+    expect(failed.body.error).toMatch(/too_many_requests/);
+    upstream = () => ({ result: { data: [], continuation: null } });
+    expect((await ask(qs, deps)).status).toBe(200);
+  });
+
+  it('is named by the unknown-route message', async () => {
+    expect((await get('/api/whatever')).body.error).toContain('/api/options/dvol');
   });
 });

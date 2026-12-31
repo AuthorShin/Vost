@@ -1,16 +1,18 @@
 import { useEffect, useRef } from 'react';
-import type { IChartApi, IPriceLine, ISeriesApi } from 'lightweight-charts';
-import { chartTheme, useActiveTheme } from '../../lib/theme';
-import { visibleHighLow } from '../../lib/visibleHighLow';
+import type { IChartApi, IPriceLine } from 'lightweight-charts';
+import { chartTheme, useAppearance } from '../../lib/theme';
+import { barsInRange } from '../../lib/seriesValues';
+import { visibleHighLow, type HighLowBar } from '../../lib/visibleHighLow';
 import { useStore } from '../../state/store';
+import type { MainSeriesApi } from './mainSeries';
 
 /** Shows "High" and "Low" labels on the price scale for the highest high and lowest low of the bars on screen. */
-export function useVisibleHighLow(chart: IChartApi | null, series: ISeriesApi<'Candlestick'> | null): void {
+export function useVisibleHighLow(chart: IChartApi | null, series: MainSeriesApi | null): void {
   const enabled = useStore((s) => s.highLowLabels);
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
   const updateRef = useRef<(() => void) | null>(null);
-  const themeId = useActiveTheme();
+  const appearance = useAppearance();
 
   useEffect(() => {
     if (!chart || !series) return;
@@ -27,7 +29,8 @@ export function useVisibleHighLow(chart: IChartApi | null, series: ISeriesApi<'C
     const lo: IPriceLine = make();
     const update = () => {
       try {
-        const res = enabledRef.current ? visibleHighLow(series.data() as never, chart.timeScale().getVisibleLogicalRange()) : null;
+        const shown = enabledRef.current ? barsInRange<HighLowBar>(series, chart.timeScale().getVisibleLogicalRange()) : null;
+        const res = shown ? visibleHighLow(shown.bars, shown.range) : null;
         if (res) {
           hi.applyOptions({ price: res.high, axisLabelVisible: true, title: 'High' });
           lo.applyOptions({ price: res.low, axisLabelVisible: true, title: 'Low' });
@@ -54,7 +57,7 @@ export function useVisibleHighLow(chart: IChartApi | null, series: ISeriesApi<'C
         /* the chart is already removed */
       }
     };
-  }, [chart, series, themeId]);
+  }, [chart, series, appearance]);
 
   useEffect(() => {
     updateRef.current?.();

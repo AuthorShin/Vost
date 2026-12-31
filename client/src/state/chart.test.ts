@@ -207,6 +207,22 @@ describe('pine indicators', () => {
     }
   });
 
+  it('marks a result with the data set it was computed on, so a switch leaves the old one recognisable', async () => {
+    const { useStore, candles } = await setup();
+    chartOf(useStore).getState().addIndicator('pine');
+    const id = pineId(useStore);
+    const first = await settle(useStore, id);
+    expect(first.dataKey).toBe(chartOf(useStore).getState().dataKey);
+
+    // The same bar times under another series: only the data set tells the two results apart.
+    chartOf(useStore).getState().addDataset({ name: 'other', candles } as never);
+    const after = chartOf(useStore).getState();
+    expect(after.pineRuns[id].result).toBe(first.result);
+    expect(after.pineRuns[id].dataKey).not.toBe(after.dataKey);
+
+    await vi.waitFor(() => expect(chartOf(useStore).getState().pineRuns[id].dataKey).toBe(chartOf(useStore).getState().dataKey), { timeout: 20000 });
+  });
+
   it('loads old saved prefs that have no pine entries', async () => {
     seedRaw('prefs.v1',
       JSON.stringify({
@@ -247,6 +263,34 @@ describe('openWatchItem', () => {
     expect(chartOf(useStore).getState().providerId).toBe('kraken');
     expect(chartOf(useStore).getState().symbol).toBe('XBTUSD');
     expect(loadData).toHaveBeenCalledTimes(1);
+  });
+
+  it('a searched pick from another provider ends with one load', async () => {
+    const { useStore } = await import('./store');
+    const { openPick } = await import('../lib/providers/searchAll');
+    track(useStore);
+    const loadData = vi.fn().mockResolvedValue(undefined);
+    chartOf(useStore).setState({ providerId: 'binance', symbol: 'BTCUSDT', loadData });
+    openPick(chartOf(useStore).getState(), { providerId: 'yahoo', symbol: 'SAP.DE' });
+    expect(snap(useStore)).toMatchObject({ providerId: 'yahoo', symbol: 'SAP.DE' });
+    expect(loadData).toHaveBeenCalledTimes(1);
+  });
+
+  it('the legend label names the symbol with its prefix', async () => {
+    const { useStore } = await import('./store');
+    const { getProvider } = await import('../lib/providers');
+    track(useStore);
+    const candle = (time: number) => ({ time, open: 1, high: 1, low: 1, close: 1, volume: 1 });
+    const yahoo = getProvider('yahoo');
+    const real = yahoo.fetchHistory;
+    yahoo.fetchHistory = async () => [candle(0), candle(3600)];
+    try {
+      chartOf(useStore).setState({ providerId: 'yahoo', symbol: 'SAP.DE', timeframe: '1h' });
+      await chartOf(useStore).getState().loadData();
+      expect(chartOf(useStore).getState().dataLabel).toBe('Yahoo Finance · XETR:SAP · 1h');
+    } finally {
+      yahoo.fetchHistory = real;
+    }
   });
 });
 
@@ -1280,6 +1324,12 @@ describe('chartRange fetched from the provider', () => {
 });
 
 
+/**
+ * For a test that reloads the app store several times over (`vi.resetModules`, then a fresh import of its whole module
+ * graph). About 2s alone; 5 to 17s, past the 5s default, on a 4-CPU machine with about six runnable tasks per CPU.
+ */
+const RELOADS_TIMEOUT = 30_000;
+
 describe('replay', () => {
   beforeEach(() => {
     vi.resetModules();
@@ -1759,7 +1809,7 @@ describe('replay', () => {
 
     const bad = await load({ drawingMagnetStrength: 'medium', drawingsLocked: 'yes', drawingStayMode: 1 });
     expect([bad.getState().drawingMagnetStrength, bad.getState().drawingsLocked, bad.getState().drawingStayMode]).toEqual(['weak', false, false]);
-  });
+  }, RELOADS_TIMEOUT);
 
   it('indicator defaults: persisted per built-in kind, bad entries load as nothing, a new indicator starts from one', async () => {
     const load = async (prefs: Record<string, unknown>) => {
@@ -1772,38 +1822,38 @@ describe('replay', () => {
     };
     const fresh = await load({});
     expect(fresh.getState().indicatorDefaults).toEqual({});
-    fresh.getState().setIndicatorDefault('ema', { params: { length: 9999, bogus: 1 }, hideOn: ['minutes', 'nope' as never] });
-    fresh.getState().setIndicatorDefault('pine', { params: {}, hideOn: [] });
-    expect(fresh.getState().indicatorDefaults).toEqual({ ema: { params: { length: 2000 }, hideOn: ['minutes'] } });
+    fresh.getState().setIndicatorDefault('ema', { params: { length: 9999, bogus: 1 }, showOn: ['1h', 'nope' as never] });
+    fresh.getState().setIndicatorDefault('pine', { params: {} });
+    expect(fresh.getState().indicatorDefaults).toEqual({ ema: { params: { length: 2000 }, showOn: ['1h'] } });
     fresh.getState().flushPersist();
-    expect(stored('prefs.v1').indicatorDefaults).toEqual({ ema: { params: { length: 2000 }, hideOn: ['minutes'] } });
+    expect(stored('prefs.v1').indicatorDefaults).toEqual({ ema: { params: { length: 2000 }, showOn: ['1h'] } });
 
     const id = chartOf(fresh).getState().addIndicator('ema');
     const spec = chartOf(fresh).getState().indicators.find((i) => i.id === id)!;
-    expect([spec.params, spec.hideOn]).toEqual([{ length: 2000 }, ['minutes']]);
+    expect([spec.params, spec.showOn]).toEqual([{ length: 2000 }, ['1h']]);
     const rsiId = chartOf(fresh).getState().addIndicator('rsi');
     const rsi = chartOf(fresh).getState().indicators.find((i) => i.id === rsiId)!;
-    expect(rsi.hideOn).toBeUndefined();
+    expect(rsi.showOn).toBeUndefined();
     fresh.getState().flushPersist(); // nothing pending that could write over the prefs the next load seeds
 
     const again = await load({ indicatorDefaults: stored('prefs.v1').indicatorDefaults });
-    expect(again.getState().indicatorDefaults).toEqual({ ema: { params: { length: 2000 }, hideOn: ['minutes'] } });
+    expect(again.getState().indicatorDefaults).toEqual({ ema: { params: { length: 2000 }, showOn: ['1h'] } });
     again.getState().setIndicatorDefault('ema', null);
     expect(again.getState().indicatorDefaults).toEqual({});
     again.getState().flushPersist();
-    for (const bad of ['x', 5, [], null, { ghost: { params: {} }, ema: 'x', sma: [], rsi: { params: { length: 'a' }, hideOn: 'minutes' } }]) {
+    for (const bad of ['x', 5, [], null, { ghost: { params: {} }, ema: 'x', sma: [], rsi: { params: { length: 'a' }, showOn: '1h' } }]) {
       const d = (await load({ indicatorDefaults: bad })).getState().indicatorDefaults;
       expect(Object.keys(d).filter((k) => k !== 'rsi'), JSON.stringify(bad)).toEqual([]);
     }
-  });
+  }, RELOADS_TIMEOUT);
 
-  it('indicators read from prefs: a bad hideOn is cleaned, a spec without one loads as before', async () => {
+  it('indicators read from prefs: a bad showOn is cleaned, an old hideOn is migrated, a spec without one loads as before', async () => {
     vi.resetModules();
     const base = { color: '#111111', visible: true, params: { length: 5 } };
     seedRaw('prefs.v1',
       JSON.stringify({
-        providerId: 'binance', symbol: 'BTCUSDT', timeframe: '1h', bars: 100,
-        indicators: [{ id: 'a', kind: 'sma', ...base }, { id: 'b', kind: 'ema', ...base, hideOn: ['days', 'x', 3] }, { id: 'c', kind: 'rsi', ...base, hideOn: 'days' }],
+        providerId: 'binance', symbol: 'BTCUSDT', timeframe: '1h', bars: 100, customTimeframes: ['20m', '7h'],
+        indicators: [{ id: 'a', kind: 'sma', ...base }, { id: 'b', kind: 'ema', ...base, showOn: ['1d', 'x', 3] }, { id: 'c', kind: 'rsi', ...base, showOn: '1d' }, { id: 'd', kind: 'macd', ...base, hideOn: ['minutes'] }],
       }),
     );
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
@@ -1811,11 +1861,13 @@ describe('replay', () => {
     st.getState().init();
     const ind = chartOf(st).getState().indicators;
     expect(ind[0]).toEqual({ id: 'a', kind: 'sma', ...base });
-    expect(ind[1].hideOn).toEqual(['days']);
-    expect('hideOn' in ind[2]).toBe(false);
+    expect(ind[1].showOn).toEqual(['1d']);
+    expect('showOn' in ind[2]).toBe(false);
+    expect(ind[3].showOn).toEqual(['1h', '2h', '4h', '6h', '7h', '8h', '12h', '1d', '3d', '1w', '1M', '3M', '6M', '12M']);
+    expect('hideOn' in ind[3]).toBe(false);
   });
 
-  it('updateIndicator keeps hideOn and params; restoreIndicator puts the opening spec back', async () => {
+  it('updateIndicator keeps showOn (an empty list too) and params; restoreIndicator puts the opening spec back', async () => {
     vi.resetModules();
     stubStorage();
     const { useStore } = await import('./store');
@@ -1823,11 +1875,13 @@ describe('replay', () => {
     const c = chartOf(useStore).getState();
     const id = c.addIndicator('ema');
     const opening = chartOf(useStore).getState().indicators.find((i) => i.id === id)!;
-    c.updateIndicator(id, { hideOn: ['minutes', 'hours'], params: { length: 12 } });
+    c.updateIndicator(id, { showOn: ['5m', '1h'], params: { length: 12 } });
     const edited = chartOf(useStore).getState().indicators.find((i) => i.id === id)!;
-    expect([edited.hideOn, edited.params]).toEqual([['minutes', 'hours'], { length: 12 }]);
-    c.updateIndicator(id, { hideOn: [] });
-    expect('hideOn' in chartOf(useStore).getState().indicators.find((i) => i.id === id)!).toBe(false);
+    expect([edited.showOn, edited.params]).toEqual([['5m', '1h'], { length: 12 }]);
+    c.updateIndicator(id, { showOn: [] });
+    expect(chartOf(useStore).getState().indicators.find((i) => i.id === id)!.showOn).toEqual([]);
+    c.updateIndicator(id, { showOn: undefined });
+    expect('showOn' in chartOf(useStore).getState().indicators.find((i) => i.id === id)!).toBe(false);
     c.restoreIndicator(id, opening);
     expect(chartOf(useStore).getState().indicators.find((i) => i.id === id)).toEqual(opening);
   });
@@ -1936,7 +1990,7 @@ describe('replay', () => {
     for (const bad of ['x', 5, [], null, { ghost: { width: 3 }, trendLine: 'x', ray: { width: 'wide' }, rectangle: [] }]) {
       expect((await load({ drawingDefaults: bad })).getState().drawingDefaults).toEqual({});
     }
-  });
+  }, RELOADS_TIMEOUT);
 });
 
 
@@ -2007,6 +2061,15 @@ describe('two chart stores stay apart', () => {
     expect(c.getState().priceScaleMode).toBe('linear');
     c.getState().setPriceScaleMode('percent');
     expect(c.getState().priceScaleMode).toBe('percent');
+    expect(e.prefsChanges()).toBe(1);
+  });
+
+  it('starts as candles; setChartType sets it and reports one prefs change', () => {
+    const e = stubEnv();
+    const c = make('a', 'AAA', e.env);
+    expect(c.getState().chartType).toBe('candle');
+    c.getState().setChartType('heikin-ashi');
+    expect(c.getState().chartType).toBe('heikin-ashi');
     expect(e.prefsChanges()).toBe(1);
   });
 
@@ -2332,5 +2395,116 @@ describe('Pine market context', () => {
     st().activateDataset(id);
     await st().runBacktest();
     expect(posts.find((p) => p.type === 'run')!.config!.market).toEqual({ providerId: 'csv', symbol: 'ETHUSD', interval: '4h', dataset: true });
+  });
+});
+
+describe('loading a long history from bars made in the page', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    stubStorage();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function load(bars: number) {
+    const { useStore } = await import('./store');
+    track(useStore);
+    const chart = chartOf(useStore);
+    useStore.setState({ historyLoading: 'all' }); // scroll loading asks for one page, whatever the Bars setting
+    chart.setState({ providerId: 'demo', symbol: 'DEMO', timeframe: '1d' });
+    chart.getState().setBars(bars);
+    const frames: Array<() => void> = [];
+    vi.stubGlobal('document', { hidden: false });
+    vi.stubGlobal('requestAnimationFrame', (fn: () => void) => frames.push(fn));
+    const done = chart.getState().loadData();
+    await new Promise((r) => setTimeout(r, 20));
+    return { chart, frames, done };
+  }
+
+  it('lets the loading state paint before making the bars', async () => {
+    const { chart, frames, done } = await load(20_000);
+    expect(frames).toHaveLength(1);
+    expect(chart.getState().loadState).toBe('loading');
+    expect(chart.getState().candles).toHaveLength(0);
+    frames[0]();
+    await done;
+    expect(chart.getState().candles).toHaveLength(20_000);
+  });
+
+  it('does not wait for a short one', async () => {
+    const { chart, frames, done } = await load(1000);
+    await done;
+    expect(frames).toHaveLength(0);
+    expect(chart.getState().candles).toHaveLength(1000);
+  });
+});
+
+describe('tape', () => {
+  const env = (): ChartEnv => {
+    const datasets: ReturnType<ChartEnv['datasets']> = [];
+    return {
+      pushToast: () => {},
+      pushMessage: () => {},
+      timeZone: () => 'UTC',
+      buildTimeframes: () => false,
+      historyLoading: () => 'all',
+      pineHigherBars: () => 'forming',
+      jobPlace: () => 'auto',
+      datasets: () => datasets,
+      addDataset: (d) => void datasets.push(d),
+      removeDataset: () => {},
+      onPrefsChange: () => {},
+      onSync: () => {},
+    };
+  };
+  const candles: Candle[] = [1, 2, 3].map((i) => ({ time: i * 3600, open: i, high: i, low: i, close: i, volume: 1 }));
+  const csv = { name: 'x.csv', candles, source: '', description: '', barSeconds: 3600, barLabel: '1h' };
+  /** A Binance chart with bars on it and Tape on; loads stay pending, so nothing replaces them. */
+  const onTape = () => {
+    vi.spyOn(providersModule, 'getProvider').mockImplementation(
+      (id) => ({ id, name: id, defaultSymbol: 'SYM', defaultTimeframe: '1h', timeframes: ['1h', '5m'], fetchHistory: () => new Promise<Candle[]>(() => {}) }) as never,
+    );
+    const chart = createChartStore('c1', defaultChartInitial(), env());
+    chart.setState({ candles });
+    chart.getState().setTape(true);
+    return chart;
+  };
+  afterEach(() => void vi.restoreAllMocks());
+
+  it('goes on and off with the timeframe and candles kept', () => {
+    const chart = onTape();
+    expect(chart.getState().tape).toBe(true);
+    chart.getState().setTape(false);
+    expect([chart.getState().tape, chart.getState().timeframe]).toEqual([false, '1h']);
+    expect(chart.getState().candles).toBe(candles);
+  });
+
+  it('goes off when an interval is set', () => {
+    const chart = onTape();
+    chart.getState().setTimeframe('5m');
+    expect(chart.getState().tape).toBe(false);
+  });
+
+  it.each([
+    ['setProvider', (c: ReturnType<typeof onTape>, id: string) => c.getState().setProvider(id)],
+    ['openWatchItem', (c: ReturnType<typeof onTape>, id: string) => c.getState().openWatchItem(id, 'ETH')],
+  ])('%s keeps it on another order flow market and turns it off without one', (_, go) => {
+    const chart = onTape();
+    go(chart, 'okx');
+    expect(chart.getState().tape).toBe(true);
+    go(chart, 'yahoo');
+    expect(chart.getState().tape).toBe(false);
+  });
+
+  it('goes off for a dataset, added or activated', () => {
+    const chart = onTape();
+    const id = chart.getState().addDataset(csv);
+    expect(chart.getState().tape).toBe(false);
+    chart.setState({ activeDatasetId: null });
+    chart.getState().setTape(true);
+    chart.getState().activateDataset(id);
+    expect(chart.getState().tape).toBe(false);
+    // And cannot be turned on while the dataset is shown.
+    chart.getState().setTape(true);
+    expect(chart.getState().tape).toBe(false);
   });
 });

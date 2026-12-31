@@ -3,7 +3,10 @@ import { createPortal } from 'react-dom';
 import type { LegendRow } from '../lib/paneLegend';
 import { useStore } from '../state/store';
 import { useChart } from '../state/chartContext';
-import { IndicatorLegendMenu } from './IndicatorLegendMenu';
+import { FootprintStatus } from './FootprintStatus';
+import { IndicatorLegendMenu, type LegendMenuItem } from './IndicatorLegendMenu';
+import type { IndicatorSpec } from '../lib/indicatorCompute';
+import { FLOW_SIDE } from '../lib/optionsStudies';
 import type { OverlayReg } from './usePaneLegends';
 
 const icon = (children: ReactNode) => (
@@ -39,6 +42,15 @@ const MORE = icon(
   </>,
 );
 
+/** The "Move to" choices of an indicator that can sit on either side of the chart (Flow by Strike); none otherwise. */
+export function sideItems(spec: IndicatorSpec | undefined, update: (id: string, patch: { params: Record<string, number> }) => void): LegendMenuItem[] {
+  if (spec?.kind !== 'flow-by-strike') return [];
+  return (['left', 'right'] as const).map((side) => {
+    const checked = spec.params.side === FLOW_SIDE[side];
+    return { label: `Move to ${side}`, checked, onChoose: () => void (checked || update(spec.id, { params: { side: FLOW_SIDE[side] } })) };
+  });
+}
+
 /**
  * The buttons of one indicator's legend row: the eye, the gear, `{}` (Pine only), the trash and the "more" menu.
  * They are icon-only (an aria-label and a title carry the words) and shown while the row is hovered or focused.
@@ -47,6 +59,7 @@ export function LegendActions({ id, label, hidden, pine, onSettings }: { id: str
   const updateIndicator = useChart((s) => s.updateIndicator);
   const removeIndicator = useChart((s) => s.removeIndicator);
   const openPineEditor = useStore((s) => s.openPineEditor);
+  const spec = useChart((s) => s.indicators.find((i) => i.id === id));
   const moreRef = useRef<HTMLButtonElement | null>(null);
   const [menu, setMenu] = useState(false);
   const closeMenu = useCallback(() => setMenu(false), []);
@@ -88,6 +101,7 @@ export function LegendActions({ id, label, hidden, pine, onSettings }: { id: str
           items={[
             { label: 'Settings...', onChoose: settings },
             ...(pine ? [{ label: 'Source code...', onChoose: source }] : []),
+            ...sideItems(spec, updateIndicator),
             { label: toggleWord, onChoose: toggle },
             { label: 'Remove', onChoose: remove },
           ]}
@@ -139,11 +153,19 @@ export function PriceLegendRows({
         const entries = r.hidden || r.pending ? [] : (overlays.get(r.id)?.entries ?? []);
         const label = [r.name, ...r.params].join(' ');
         return (
-          <div key={r.id} className={`legend-row${r.hidden ? ' is-hidden' : ''}`} data-ind-id={r.id}>
-            <span className="legend-row-name" onDoubleClick={() => onSettings(r.id)}>
-              {r.name}
-            </span>{' '}
+          <div key={r.id} className={`legend-row${r.hidden ? ' is-hidden' : ''}`} data-ind-id={r.id} {...(r.nameHidden && { role: 'group', 'aria-label': label })}>
+            {!r.nameHidden && (
+              <span className="legend-row-name" onDoubleClick={r.chartType && !r.settings ? undefined : () => onSettings(r.id)}>
+                {r.name}
+              </span>
+            )}{' '}
             {r.params.length > 0 && <span className="legend-row-params">{r.params.join(' ')}</span>}{' '}
+            {r.note && (r.wait || r.history ? <FootprintStatus note={r.note} wait={r.wait} history={r.history} /> : <span className={`legend-row-note${r.chip ? ' chip' : ''}`}>{r.note}</span>)}{' '}
+            {r.action && (
+              <button type="button" className="legend-row-action" onPointerDown={(e) => e.stopPropagation()} onClick={r.action.onClick}>
+                {r.action.label}
+              </button>
+            )}{' '}
             {entries.map((e, i) => (
               <span key={i}>
                 <span className="legend-row-entry" style={{ color: e.color }}>
@@ -152,7 +174,14 @@ export function PriceLegendRows({
               </span>
             ))}
             {r.hidden && <b className="legend-row-na">-</b>}{' '}
-            <LegendActions id={r.id} label={label} hidden={r.hidden} pine={r.kind === 'pine'} onSettings={onSettings} />
+            {!r.chartType && <LegendActions id={r.id} label={label} hidden={r.hidden} pine={r.kind === 'pine'} onSettings={onSettings} />}
+            {r.settings && (
+              <span className="legend-actions" onPointerDown={(e) => e.stopPropagation()}>
+                <button type="button" className="legend-btn" aria-label={`${label} - Settings`} title={`Settings ${label}`} onClick={() => onSettings(r.id)}>
+                  {GEAR}
+                </button>
+              </span>
+            )}
           </div>
         );
       })}

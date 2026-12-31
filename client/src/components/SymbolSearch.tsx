@@ -1,34 +1,39 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { fromPrefixed, toPrefixed } from '../../../shared/symbolPrefixes.ts';
 import { getProvider } from '../lib/providers';
-import { groupSymbols } from '../lib/providers/symbolMatch';
-import type { SymbolSuggestion } from '../lib/providers';
-import { debounce } from '../lib/storage';
+import { directRow, openPick, searchAll, SEARCH_DELAY_MS, type SearchResult } from '../lib/providers/searchAll';
+import { groupByMarket } from '../lib/providers/symbolMatch';
+import { browseGroups, type AssetGroup, type AssetRow } from '../lib/symbolBrowse';
+import { categoryOf, coinOf, EXCHANGES, matchesBrowse, tabsFor, venuePerExchange, type BrowseId, type Tab } from '../lib/symbolCategories';
+import { useQuotes } from '../lib/useQuotes';
+import { useVenues } from '../lib/useVenues';
 import { useStore } from '../state/store';
-import { useChart } from '../state/chartContext';
+import { useChart, useChartStore } from '../state/chartContext';
+import { SymbolSearchAssets, type Row } from './SymbolSearchAssets';
+import { SymbolSearchBrowse, SymbolSearchTabs } from './SymbolSearchTabs';
+import { SymbolSearchVenues, type VenueRow } from './SymbolSearchVenues';
 
-const ROW_H = 36;
-const VIEW_H = 340;
-const OVERSCAN = 6;
+/** What the providers answered, for the text and chart provider they were asked. */
+type Found = SearchResult & { query: string; providerId: string; done: boolean };
 
-type Row = { kind: 'header'; title: string } | { kind: 'item'; s: SymbolSuggestion };
-
+/** The top bar's box while closed and, around the same input, the search panel while open. */
 export function SymbolSearch() {
+  const chartStore = useChartStore();
   const providerId = useChart((s) => s.providerId);
   const symbol = useChart((s) => s.symbol);
-  const suggestions = useChart((s) => s.symbolSuggestions);
-  const setSymbol = useChart((s) => s.setSymbol);
-  const loadData = useChart((s) => s.loadData);
-  const searchSymbols = useChart((s) => s.searchSymbols);
 
-  const provider = getProvider(providerId);
-  const [query, setQuery] = useState(symbol);
+  const idle = toPrefixed(providerId, symbol);
+  const [query, setQuery] = useState(idle);
   const [open, setOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
+  /** The highlighted venue while the venue pane has the keys, else null. */
+  const [venueIdx, setVenueIdx] = useState<number | null>(null);
+  const [tab, setTab] = useState<Tab>('all');
+  const [browse, setBrowse] = useState<BrowseId>('all');
+  /** Where the closed box sat: the panel opens under it and the top bar keeps its place. */
+  const [anchor, setAnchor] = useState({ width: 0, height: 0, bottom: 0 });
   const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setQuery(symbol);
-  }, [symbol]);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setOpen(false);
@@ -42,173 +47,314 @@ export function SymbolSearch() {
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
-  const debouncedSearch = useMemo(
-    () =>
-      debounce((q: string) => {
-        void searchSymbols(q);
-      }, 250),
-    [searchSymbols],
-  );
+  useEffect(() => {
+    if (open) return;
+    setTab('all');
+    setBrowse('all');
+    setVenueIdx(null);
+    setActiveIdx(0);
+  }, [open]);
 
-  const catalog = useStore((s) => s.symbolCatalog[providerId]);
+  const catalogs = useStore((s) => s.symbolCatalog);
   const loadSymbolCatalog = useStore((s) => s.loadSymbolCatalog);
-  const addSymbolToWatchlist = useStore((s) => s.addSymbolToWatchlist);
-  const [scrollTop, setScrollTop] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [navigated, setNavigated] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [found, setFound] = useState<Found | null>(null);
+  /** A Euronext ticker Enter is waiting on: its listing is only known once searched. */
+  const [awaited, setAwaited] = useState<string | null>(null);
+  const reveal = useRef<(row: number) => void>(() => {});
+  const quotes = useQuotes(open);
 
   useEffect(() => {
+    setQuery(idle);
     setDirty(false);
     setNavigated(false);
-  }, [symbol, providerId]);
+    setAwaited(null);
+  }, [idle, providerId]);
 
   /* Browse mode: nothing typed (or the untouched current symbol) shows the full list. */
-  const browsing = !dirty || query.trim() === '';
+  const typed = query.trim();
+  const browsing = !dirty || typed === '';
+
+  useEffect(() => {
+    if (!open) return;
+    // The lists the browse shows in full.
+    for (const id of EXCHANGES.find((e) => e.id === browse)?.providers ?? [providerId]) void loadSymbolCatalog(id);
+  }, [open, providerId, browse]);
+
+  useEffect(() => {
+    if (browsing || directRow(typed)) return;
+    const ctl = new AbortController();
+    const hear = (result: SearchResult, done: boolean) => setFound({ ...result, query: typed, providerId, done });
+    const timer = setTimeout(() => {
+      searchAll(typed, providerId, ctl.signal, (r) => hear(r, false)).then(
+        (r) => hear(r, true),
+        () => {
+          if (!ctl.signal.aborted) hear({ rows: [] }, true);
+        },
+      );
+    }, SEARCH_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      ctl.abort();
+    };
+  }, [typed, providerId, browsing]);
+
+  const direct = useMemo(() => (browsing ? null : directRow(typed)), [browsing, typed]);
+  const current = found !== null && found.query === typed && found.providerId === providerId ? found : null;
+
+  /* The rows before the tab narrows them: the tabs are the categories among these. */
+  const groups = useMemo<AssetGroup[]>(() => {
+    if (!open) return [];
+    if (browsing) return browseGroups(providerId, browse, catalogs);
+    // A full prefixed symbol is its own answer, whatever is being browsed.
+    if (direct) return [{ title: '', items: [direct] }];
+    // Rows of the previous text stay up while the next answer is on its way.
+    const hits = (found?.providerId === providerId ? found.rows : []).filter((r) => matchesBrowse(r, browse));
+    return groupByMarket(hits, providerId);
+  }, [open, browsing, browse, catalogs, direct, found, providerId]);
+
+  const tabs = useMemo(() => tabsFor(groups.flatMap((g) => g.items)), [groups]);
+  const shownTab = !direct && tabs.includes(tab) ? tab : 'all';
 
   const rows = useMemo<Row[]>(() => {
-    if (!browsing) return suggestions.map((s) => ({ kind: 'item', s }));
-    const full = catalog ?? (provider.listSymbols ? undefined : provider.popularSymbols);
-    if (!full) return provider.popularSymbols.map((s) => ({ kind: 'item', s }));
-    if (!provider.listSymbols) {
-      return [{ kind: 'header', title: 'Popular' }, ...full.map((s): Row => ({ kind: 'item', s }))];
-    }
     const out: Row[] = [];
-    for (const g of groupSymbols(full, providerId === 'binance' ? 'quote' : 'type')) {
-      out.push({ kind: 'header', title: g.title });
-      for (const s of g.items) out.push({ kind: 'item', s });
+    if (!browsing && !direct) {
+      if (current?.unknownPrefix) out.push({ kind: 'note', title: `Unknown market ${current.unknownPrefix}` });
+      const needs = fromPrefixed(typed);
+      if (current?.done && current.rows.length === 0 && needs && 'needsSearch' in needs) {
+        out.push({ kind: 'note', title: `No Euronext listing found for ${needs.needsSearch}` });
+      }
+    }
+    for (const g of groups) {
+      const items = shownTab === 'all' ? g.items : g.items.filter((s) => categoryOf(s) === shownTab);
+      if (items.length === 0) continue;
+      if (g.title) out.push({ kind: 'header', title: g.title });
+      for (const s of items) out.push({ kind: 'item', s });
     }
     return out;
-  }, [browsing, suggestions, catalog, provider, providerId]);
-
-  /* The list element remounts on open and its content changes with the rows: start from the top. */
-  useEffect(() => {
-    setScrollTop(0);
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
-  }, [open, rows]);
+  }, [browsing, direct, typed, current, groups, shownTab]);
 
   const itemIdx = useMemo(() => rows.flatMap((r, i) => (r.kind === 'item' ? [i] : [])), [rows]);
-  const picked = itemIdx.length > 0 ? rows[itemIdx[Math.min(activeIdx, itemIdx.length - 1)]] : undefined;
+  const activeRow = itemIdx.length > 0 ? itemIdx[Math.min(activeIdx, itemIdx.length - 1)] : -1;
+  const activeItem = rows[activeRow];
+  const picked: AssetRow | undefined = activeItem?.kind === 'item' ? activeItem.s : undefined;
 
-  const scrollToRow = (rowIdx: number) => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const top = rowIdx * ROW_H;
-    if (top < el.scrollTop) el.scrollTop = top;
-    else if (top + ROW_H > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_H - el.clientHeight;
-  };
+  const coin = picked ? coinOf(picked) : null;
+  const venues = useVenues(coin, open);
+  const venueRows = useMemo<VenueRow[]>(() => {
+    if (!picked) return [];
+    const listed = venues ? venuePerExchange(venues.venues, picked.symbol) : [];
+    if (listed.length === 0) return [picked];
+    return listed.map((v) => ({ providerId: v.provider, symbol: v.symbol, prefixed: v.name, label: `${coin} ${v.kind}`, kind: v.kind }));
+  }, [picked?.providerId, picked?.symbol, venues]);
+  const venueAt = venueIdx === null ? null : Math.min(venueIdx, venueRows.length - 1);
 
-  const move = (next: number) => {
-    const n = Math.max(0, Math.min(next, itemIdx.length - 1));
+  const highlight = (n: number) => {
     setActiveIdx(n);
-    setNavigated(true);
-    if (itemIdx.length > 0) scrollToRow(itemIdx[n]);
+    setVenueIdx(null);
   };
 
-  const commit = (value: string) => {
-    const v = value.trim();
-    if (!v) return;
-    setSymbol(v, { load: true });
+  const move = (step: number) => {
+    setNavigated(true);
+    if (venueAt !== null) return setVenueIdx(Math.max(0, Math.min(venueAt + step, venueRows.length - 1)));
+    const n = Math.max(0, Math.min(activeIdx + step, itemIdx.length - 1));
+    setActiveIdx(n);
+    if (itemIdx.length > 0) reveal.current(itemIdx[n]);
+  };
+
+  const commit = (pick: { providerId: string; symbol: string }) => {
+    openPick(chartStore.getState(), pick);
+    setQuery(toPrefixed(pick.providerId, pick.symbol));
+    setDirty(false);
+    setNavigated(false);
+    setAwaited(null);
     setOpen(false);
   };
 
-  const onKeyDown = (ev: React.KeyboardEvent<HTMLInputElement>) => {
+  useEffect(() => {
+    if (awaited === null || awaited !== current?.query || !current.done) return;
+    if (current.rows[0]) commit(current.rows[0]);
+    else setAwaited(null);
+  }, [awaited, current]);
+
+  const onEnter = () => {
+    if (open && venueAt !== null && venueRows[venueAt]) return commit(venueRows[venueAt]);
+    const highlighted = open ? picked : undefined;
+    if (highlighted && navigated) return commit(highlighted);
+    // The untouched box holds the current symbol's name: reload it.
+    if (!dirty) return commit({ providerId, symbol });
+    if (!typed) return highlighted ? commit(highlighted) : undefined;
+    if (direct) return commit(direct);
+    const needs = fromPrefixed(typed);
+    if (needs && 'needsSearch' in needs) {
+      if (current?.done) return current.rows[0] ? commit(current.rows[0]) : undefined;
+      setAwaited(typed);
+      show();
+      return;
+    }
+    // A result counts only once it answers this text; an unknown prefix is a native symbol of the chart's provider.
+    if (highlighted && current && !current.unknownPrefix) return commit(highlighted);
+    commit({ providerId, symbol: typed });
+  };
+
+  const show = () => {
+    if (open || !wrapRef.current) return;
+    const box = wrapRef.current.getBoundingClientRect();
+    setAnchor({ width: box.width, height: box.height, bottom: box.bottom });
+    setOpen(true);
+  };
+
+  const onKeyDown = (ev: React.KeyboardEvent) => {
+    if (ev.key === 'Escape') {
+      setOpen(false);
+      setAwaited(null);
+      inputRef.current?.focus();
+      return;
+    }
+    // The panel's own buttons keep their keys.
+    const input = inputRef.current;
+    if (!input || ev.target !== input) return;
     if (ev.key === 'ArrowDown') {
       ev.preventDefault();
-      if (!open) setOpen(true);
-      move(activeIdx + 1);
+      if (!open) show();
+      move(1);
     } else if (ev.key === 'ArrowUp') {
       ev.preventDefault();
-      move(activeIdx - 1);
+      move(-1);
+    } else if (ev.key === 'ArrowRight' && open && venueAt === null && picked && input.selectionStart === input.value.length) {
+      ev.preventDefault();
+      setVenueIdx(0);
+    } else if (ev.key === 'ArrowLeft' && open && venueAt !== null) {
+      ev.preventDefault();
+      setVenueIdx(null);
     } else if (ev.key === 'Enter') {
       ev.preventDefault();
-      commit(open && picked?.kind === 'item' && (dirty || navigated) ? picked.s.symbol : query);
-    } else if (ev.key === 'Escape') {
-      setOpen(false);
+      onEnter();
     }
   };
 
-  const first = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
-  const last = Math.min(rows.length, Math.ceil((scrollTop + VIEW_H) / ROW_H) + OVERSCAN);
+  /* The panel goes when the focus leaves it: Tab, another dialog, a script. A window switch keeps it. */
+  const onBlur = () => {
+    setTimeout(() => {
+      if (!wrapRef.current?.contains(document.activeElement)) setOpen(false);
+    });
+  };
+
+  const empty =
+    itemIdx.length === 0 && !rows.some((r) => r.kind === 'note') && (browsing || current?.done) ? 'No markets found' : null;
 
   return (
-    <div className="symbol-search" ref={wrapRef}>
-      <input
-        type="text"
-        value={query}
-        spellCheck={false}
-        placeholder="Symbol…"
-        title="Type a symbol and press Enter to load"
-        onChange={(ev) => {
-          setQuery(ev.target.value);
-          setDirty(true);
-          setOpen(true);
-          setActiveIdx(0);
-          debouncedSearch(ev.target.value);
+    <div
+      className={`symbol-search${open ? ' open' : ''}`}
+      ref={wrapRef}
+      style={open ? { width: anchor.width, height: anchor.height } : undefined}
+      onKeyDown={onKeyDown}
+      onBlur={onBlur}
+    >
+      {open && <div className="symbol-ghost">{idle}</div>}
+      {open && <div className="symbol-scrim" />}
+      <div
+        className="symbol-panel"
+        role={open ? 'dialog' : undefined}
+        aria-label={open ? 'Symbol search' : undefined}
+        style={open ? ({ '--symbol-top': `${anchor.bottom + 8}px` } as React.CSSProperties) : undefined}
+        // A press inside keeps the keys with the input.
+        onMouseDown={(ev) => {
+          if (open && ev.target !== inputRef.current) ev.preventDefault();
         }}
-        onFocus={() => {
-          setOpen(true);
-          void loadSymbolCatalog(providerId);
-          void searchSymbols(query);
-        }}
-        onKeyDown={onKeyDown}
-      />
-      {open && rows.length > 0 && (
-        <div
-          className="symbol-suggestions"
-          role="listbox"
-          ref={scrollRef}
-          onScroll={(ev) => setScrollTop(ev.currentTarget.scrollTop)}
-        >
-          <div className="symbol-suggestions-inner" style={{ height: rows.length * ROW_H }}>
-            {rows.slice(first, last).map((r, k) => {
-              const i = first + k;
-              const style = { top: i * ROW_H, height: ROW_H };
-              if (r.kind === 'header') {
-                return (
-                  <div key={`h_${r.title}`} className="symbol-group" style={style}>
-                    {r.title}
-                  </div>
-                );
-              }
-              const n = itemIdx.indexOf(i);
-              const s = r.s;
-              return (
-                <div
-                  key={`${s.symbol}_${i}`}
-                  role="option"
-                  aria-selected={n === activeIdx}
-                  className={`symbol-suggestion${n === activeIdx ? ' active' : ''}`}
-                  style={style}
-                  onMouseEnter={() => setActiveIdx(n)}
-                  onMouseDown={(ev) => {
-                    ev.preventDefault();
-                    commit(s.symbol);
-                  }}
-                >
-                  <span className="sym">{s.symbol}</span>
-                  {s.label && <span className="lbl">{s.label}</span>}
-                  {s.exchange && <span className="exch">{s.exchange}</span>}
-                  {s.type && <span className="typ">{s.type}</span>}
-                  <button
-                    type="button"
-                    className="symbol-add"
-                    title="Add to watchlist"
-                    aria-label={`Add ${s.symbol} to watchlist`}
-                    onMouseDown={(ev) => {
-                      ev.preventDefault();
-                      ev.stopPropagation();
-                      addSymbolToWatchlist(s);
-                    }}
-                  >
-                    +
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+      >
+        <div className="symbol-card-box symbol-head">
+          {open && (
+            <>
+              <svg className="symbol-glass" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                <circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <path d="M11.8 11.8 16 16" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              </svg>
+              <span className="symbol-chip">{idle}</span>
+            </>
+          )}
+          <input
+            ref={inputRef}
+            type="text"
+            value={open && !dirty ? '' : query}
+            spellCheck={false}
+            placeholder={open ? 'Search markets. Try gold or BTC' : 'Symbol…'}
+            // The box may cut a long symbol short: the tooltip holds it whole.
+            title={`${idle} - type a symbol, a name or a prefixed symbol such as XETR:SAP, and press Enter to load`}
+            onChange={(ev) => {
+              setQuery(ev.target.value);
+              setDirty(true);
+              setNavigated(false);
+              show();
+              highlight(0);
+              setAwaited(null);
+            }}
+            // Not on focus alone: a closing menu or dialog hands the focus back, and the panel would cover the page again.
+            onClick={show}
+          />
         </div>
-      )}
+        {open && (
+          <>
+            <SymbolSearchTabs
+              tabs={tabs}
+              tab={shownTab}
+              onTab={(t) => {
+                setTab(t);
+                highlight(0);
+              }}
+            />
+            <div className="symbol-card-box symbol-body">
+              <div className={`symbol-columns${venueAt !== null ? ' at-venues' : ''}`}>
+                <SymbolSearchBrowse
+                  browse={browse}
+                  onBrowse={(b) => {
+                    setBrowse(b);
+                    highlight(0);
+                  }}
+                />
+                <SymbolSearchAssets
+                  rows={rows}
+                  activeRow={activeRow}
+                  listKey={`${typed}|${browsing}|${browse}|${shownTab}`}
+                  quotes={quotes}
+                  empty={empty}
+                  reveal={reveal}
+                  onHover={(row) => highlight(itemIdx.indexOf(row))}
+                  onPick={commit}
+                  onVenues={(row) => {
+                    setActiveIdx(itemIdx.indexOf(row));
+                    setVenueIdx(0);
+                  }}
+                />
+                <SymbolSearchVenues
+                  asset={picked}
+                  coin={coin}
+                  category={picked ? categoryOf(picked) : null}
+                  rows={venueRows}
+                  loading={coin !== null && venues === undefined}
+                  activeIdx={venueAt}
+                  quotes={quotes}
+                  onHover={setVenueIdx}
+                  onPick={commit}
+                  onBack={() => setVenueIdx(null)}
+                />
+              </div>
+              <div className="symbol-foot">
+                <span>
+                  <kbd>↑↓</kbd> Navigate
+                </span>
+                <span>
+                  <kbd>↵</kbd> Open
+                </span>
+                <span>
+                  <kbd>ESC</kbd> Close
+                </span>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

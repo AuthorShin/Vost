@@ -1,7 +1,8 @@
 import { LINE_STYLES, type LineStyle } from '../lib/drawingStyle';
 import { colorToHex, LINE_DRAWN, type PlotStyle, type PlotType } from '../lib/plotStyle';
 import { SWATCHES, widthChoices } from '../lib/toolbarPickers';
-import { theme, useActiveTheme } from '../lib/theme';
+import { theme, useAppearance } from '../lib/theme';
+import { SettingHelpButton } from './HelpPopover';
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const WIDTHS = widthChoices({ min: 1, max: 4 });
@@ -16,6 +17,7 @@ export function PlotStylePopover({
   opacity,
   type,
   hline,
+  paintOnly = false,
   width,
   lineStyle,
   onChange,
@@ -26,13 +28,15 @@ export function PlotStylePopover({
   opacity: number;
   type: PlotType;
   hline: boolean;
+  /** No thickness or line style. */
+  paintOnly?: boolean;
   width: number;
   lineStyle: LineStyle;
   onChange: (patch: Partial<PlotStyle>) => void;
 }) {
-  useActiveTheme(); // the swatches show the active theme's colours
+  useAppearance(); // the swatches show the active theme's colours
   const hex = colorToHex(color);
-  const lineDrawn = hline || LINE_DRAWN.has(type);
+  const lineDrawn = !paintOnly && (hline || LINE_DRAWN.has(type));
   return (
     <div className="ind-pop" role="dialog" aria-label={`${title} style`}>
       <div className="dt-swatches">
@@ -53,8 +57,11 @@ export function PlotStylePopover({
         Custom
         <input type="color" value={hex ?? '#3b82f6'} aria-label={`Custom ${title} colour`} onChange={(e) => onChange({ color: e.target.value })} />
       </label>
-      <label className="dt-custom">
-        Opacity
+      <div className="dt-custom">
+        <span className="ind-help-label">
+          Opacity
+          <SettingHelpButton id="style.opacity" />
+        </span>
         <span className="ind-opacity">
           <input
             type="range"
@@ -67,11 +74,14 @@ export function PlotStylePopover({
           />
           <span className="ind-opacity-value">{opacity}%</span>
         </span>
-      </label>
+      </div>
       {lineDrawn && (
         <>
           <div className="dt-custom">
-            Thickness
+            <span className="ind-help-label">
+              Thickness
+              <SettingHelpButton id="style.thickness" />
+            </span>
             <span className="ind-choices" role="radiogroup" aria-label={`${title} thickness`}>
               {WIDTHS.map((w) => (
                 <button key={w} type="button" role="radio" aria-checked={width === w} className="ind-choice" onClick={() => onChange({ width: w as PlotStyle['width'] })}>
@@ -81,7 +91,10 @@ export function PlotStylePopover({
             </span>
           </div>
           <div className="dt-custom">
-            Line style
+            <span className="ind-help-label">
+              Line style
+              <SettingHelpButton id="style.lineStyle" />
+            </span>
             <span className="ind-choices" role="radiogroup" aria-label={`${title} line style`}>
               {LINE_STYLES.map((ls) => (
                 <button key={ls} type="button" role="radio" aria-checked={lineStyle === ls} className="ind-choice" title={cap(ls)} aria-label={cap(ls)} onClick={() => onChange({ lineStyle: ls })}>

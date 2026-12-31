@@ -2,7 +2,7 @@
  * A fake market-data service for the end-to-end captures and the tests behind
  * `VOST_TEST_UPSTREAM`. It serves, per original host (the first two path
  * segments are the scheme and the host, see server/testUpstream.ts), every
- * provider's REST payloads and the five live feeds' websocket frames, and, as
+ * provider's REST payloads and the live feeds' websocket frames, and, as
  * `model.local`, a fake model server for the assistant (./model.ts).
  *
  * `stop()` closes the listener and terminates every open socket, so new
@@ -13,9 +13,11 @@ import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { advanceTick } from './data.ts';
-import { binanceSubscription, coinbaseSubscription, bybitSubscription, krakenSubscription, okxSubscription, subscribeAck, type Subscription } from './live.ts';
+import { binanceSubscription, coinbaseSubscription, bybitSubscription, gateSubscription, krakenSubscription, mexcSubscription, okxSubscription, subscribeAck, type Subscription } from './live.ts';
 import { HYPERLIQUID_HOST, hyperliquidAck, hyperliquidInfo, hyperliquidSubscription } from './hyperliquid.ts';
 import { MODEL_HOST, modelReply } from './model.ts';
+import { binanceOrderFlowSubscription } from './orderFlow.ts';
+import { bybitOrderFlowSubscription, gateOrderFlowSubscription, krakenOrderFlowSubscription, mexcOrderFlowSubscription, okxOrderFlowSubscription } from './orderFlowExchanges.ts';
 import { REST_HOSTS } from './rest.ts';
 
 /** How often every live socket gets a new frame. The brief wants one at least every second. */
@@ -55,19 +57,33 @@ function split(rawUrl: string): { scheme: string; host: string; path: string } |
   return { scheme: m[1], host: m[2], path: m[3] ?? '/' };
 }
 
+/** Sends what one push of a subscription makes. */
+function push(ws: WebSocket, sub: Subscription, nowSec: number): void {
+  const made = sub.frame(nowSec);
+  for (const frame of Array.isArray(made) ? made : [made]) ws.send(frame);
+}
+
 const hostName = (host: string): string => host.replace(/:\d+$/, '');
 
-function newSubscription(host: string, path: string, msg: unknown): Subscription | null {
+/** `again` when the socket already had a subscription: an order book subscribed anew loses no update. */
+function newSubscription(host: string, path: string, msg: unknown, again = false): Subscription | null {
   switch (hostName(host)) {
     case 'stream.binance.com':
     case 'data-stream.binance.vision':
-      return binanceSubscription(path);
+      return binanceSubscription(path) ?? binanceOrderFlowSubscription(path, false);
+    case 'fstream.binance.com':
+      // Like the real futures host: klines and trades stream under /market only, the book under /public only.
+      return (path.startsWith('/market/') ? binanceSubscription(path) : null) ?? binanceOrderFlowSubscription(path, true);
     case 'ws.kraken.com':
-      return krakenSubscription(msg);
+      return krakenSubscription(msg) ?? krakenOrderFlowSubscription(msg, again);
     case 'stream.bybit.com':
-      return bybitSubscription(msg);
+      return bybitSubscription(msg) ?? bybitOrderFlowSubscription(msg, again);
     case 'ws.okx.com':
-      return okxSubscription(msg);
+      return okxSubscription(msg) ?? okxOrderFlowSubscription(msg, again);
+    case 'wbs-api.mexc.com':
+      return mexcSubscription(msg) ?? mexcOrderFlowSubscription(msg);
+    case 'api.gateio.ws':
+      return gateSubscription(msg) ?? gateOrderFlowSubscription(msg);
     case 'ws-feed.exchange.coinbase.com':
       return coinbaseSubscription(msg);
     case HYPERLIQUID_HOST:
@@ -157,15 +173,17 @@ export async function startFakeUpstream(): Promise<FakeUpstream> {
         }
         if ((msg as { method?: string }).method === 'ping') return ws.send(JSON.stringify({ channel: 'pong' })); // Hyperliquid
         if ((msg as { op?: string }).op === 'ping') return ws.send(JSON.stringify({ success: true, ret_msg: 'pong', op: 'ping' })); // Bybit
-        const sub = newSubscription(parts.host, parts.path, msg);
+        if ((msg as { method?: string }).method === 'PING') return ws.send(JSON.stringify({ id: 0, code: 0, msg: 'PONG' })); // MEXC
+        if ((msg as { channel?: string }).channel === 'spot.ping') return ws.send(JSON.stringify({ channel: 'spot.pong', event: '', result: null })); // Gate
+        const sub = newSubscription(parts.host, parts.path, msg, subs.has(ws));
         if (!sub) return;
         subs.set(ws, sub);
         const ack = hostName(parts.host) === HYPERLIQUID_HOST ? hyperliquidAck(msg) : subscribeAck(hostName(parts.host), msg);
         if (ack) ws.send(ack);
-        ws.send(sub.frame(Math.floor(Date.now() / 1000))); // like a real feed: the current candle at once
+        push(ws, sub, Math.floor(Date.now() / 1000)); // like a real feed: the current candle (or book) at once
       });
       const sub = subs.get(ws);
-      if (sub) ws.send(sub.frame(Math.floor(Date.now() / 1000)));
+      if (sub) push(ws, sub, Math.floor(Date.now() / 1000));
     });
   };
 
@@ -185,7 +203,7 @@ export async function startFakeUpstream(): Promise<FakeUpstream> {
     pusher = setInterval(() => {
       advanceTick();
       const nowSec = Math.floor(Date.now() / 1000);
-      for (const [ws, sub] of subs) if (ws.readyState === ws.OPEN) ws.send(sub.frame(nowSec));
+      for (const [ws, sub] of subs) if (ws.readyState === ws.OPEN) push(ws, sub, nowSec);
     }, PUSH_MS);
   };
 

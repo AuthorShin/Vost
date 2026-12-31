@@ -1,6 +1,6 @@
 # Watchlist
 
-Open **Watchlist** from the icon rail at the right edge (in the OpenMarket theme, from the **Watchlist** button or the **Panels** menu in the chart toolbar; see [The side panel](getting-started.md#the-side-panel)).
+Open **Watchlist** with the **Watchlist** button or from the **Panels** menu in the chart toolbar (see [The side panel](getting-started.md#the-side-panel)).
 
 ![The watchlist with quotes](../evidence/watchlist/watchlist-quotes-desktop.png)
 
@@ -22,7 +22,38 @@ Rows show the last price and change (**Last** and **Chg**) from their own data s
 
 ## Symbol search
 
-The search box in the top bar lists a provider's symbols (browse the full list or type to filter) and has an add-to-watchlist action on each result.
+The search box in the top bar finds symbols across markets. It shows the chart's symbol by its [prefixed name](data.md#symbol-prefixes), as do the watchlist rows. Click it to open the search panel.
+
+![The search panel](../evidence/markets-search/markets-search-all-desktop.png)
+
+- Before you type, the panel lists popular symbols across markets, then the current provider's full list when it has one.
+- The tabs (All, Equities, Futures, Crypto, Forex, Commodities, Indices) narrow the list by asset class. A tab shows only when the list has something for it.
+- **Browse** narrows the list to stocks, futures (including perpetuals) or one exchange.
+- Each row shows the symbol, its name and class, a price line, the price and the day's change. The change covers the last 24 hourly bars.
+- Type a prefixed symbol, such as `XETR:SAP` or `BINANCE:BTCUSDT.P`, and press Enter to open it at once.
+- Type a name or ticker to search the current provider, Yahoo Finance and Binance. Results are grouped by market, the current provider's first. Picking one switches the chart to its provider.
+- An unknown prefix shows **Unknown market** above the current provider's own results, and Enter loads the text as that provider's symbol.
+- The star on a row adds it to the watchlist under its own provider.
+
+### Venues
+
+The right-hand pane lists where the highlighted coin trades, spot and perpetual, one row per exchange. Click a row to open it on the chart. For other markets it shows the symbol itself. The arrow at the end of a coin's row chooses that coin; on a narrow screen this is how you reach its venues.
+
+![The venues of a coin](../evidence/markets-search/markets-search-venues-desktop.png)
+
+On a narrow screen the panel is one column, and the venues take the list's place.
+
+![The venues on a narrow screen](../evidence/markets-search/markets-search-venues-narrow.png)
+
+### Keys
+
+Up and Down move through the list, Enter opens and Esc closes. With the cursor at the end of the box, Right moves into the venues and Left moves back.
+
+![Results for a name, grouped by market](../evidence/markets-search/markets-search-grouped-desktop.png)
+
+![An unknown prefix](../evidence/markets-search/markets-search-unknown-desktop.png)
+
+![The watchlist with prefixed names](../evidence/markets-search/markets-search-watchlist-desktop.png)
 
 ## Import and export
 

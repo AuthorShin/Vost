@@ -1,9 +1,11 @@
+import { toPrefixed } from '../../../shared/symbolPrefixes.ts';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from 'playwright';
-import { chartDataDialog, closeChartData, liveButton as liveBtn, openChartData } from '../topbar.ts';
+import { chartDataDialog, closeChartData, liveButton as liveBtn, openChartData, pickTimeframe, currentTimeframe } from '../topbar.ts';
 import type { Scenario } from '../scenario.ts';
+import { addIndicatorFromBrowser } from '../indicator-browser.ts';
 import { showSideSection } from '../side-panel.ts';
 import { addToChart } from '../pine-editor.ts';
 
@@ -285,7 +287,6 @@ export const uiAudit: Scenario = {
         await page.getByLabel('Provider', { exact: true }).selectOption(id);
       }
     };
-    const tf = page.locator('select[title="Timeframe"]');
     const snap = async (label: string): Promise<void> => {
       notes.leaks.push(`${label}: ${fmtProbe(await probe())}`);
     };
@@ -308,7 +309,7 @@ export const uiAudit: Scenario = {
       await ctx.step(`switch to ${p.id}`, () =>
         act(`provider ${p.id}`, async () => {
           await selectProvider(p.id);
-          await title(p.name, p.defaultSymbol, p.defaultTimeframe).waitFor();
+          await title(p.name, toPrefixed(p.id, p.defaultSymbol), p.defaultTimeframe).waitFor();
           await page.locator('.chart-legend .legend-ohlc').waitFor();
         }),
       );
@@ -320,7 +321,7 @@ export const uiAudit: Scenario = {
     await ctx.step('binance for the symbol steps', () =>
       act('provider binance', async () => {
         await selectProvider('binance');
-        await title('Binance', 'BTCUSDT', '1h').waitFor();
+        await title('Binance', 'BINANCE:BTCUSDT', '1h').waitFor();
       }),
     );
     const search = page.locator('.symbol-search input');
@@ -329,7 +330,15 @@ export const uiAudit: Scenario = {
         act(`symbol ${sym}`, async () => {
           await search.click();
           await search.fill(q);
-          await page.locator('.symbol-suggestion', { hasText: sym }).first().click();
+          const option = page.locator('.symbol-suggestion', { hasText: sym }).first();
+          await option.waitFor();
+          const width = (await page.locator('.symbol-suggestions').boundingBox())!.width;
+          if (width >= 100) await option.click();
+          else {
+            // A list too narrow to click is a finding, not the end of the audit: the keyboard still picks from it.
+            notes.layout.push(`symbol list for "${q}": only ${Math.round(width)}px wide at ${innerWidth()}px, so it cannot be tapped`);
+            await page.keyboard.press('Enter');
+          }
           await page.locator('.chart-legend .legend-title', { hasText: sym }).waitFor();
         }),
       );
@@ -340,7 +349,7 @@ export const uiAudit: Scenario = {
         await search.fill('ZZZZNOPE');
         await settle(700);
       });
-      notes.states.push(`symbol search "ZZZZNOPE": suggestions=${await page.locator('.symbol-suggestion').count()}, dropdown visible=${await page.locator('.symbol-suggestions').count()} (empty result shows nothing, no "no results" text)`);
+      notes.states.push(`symbol search "ZZZZNOPE": suggestions=${await page.locator('.symbol-suggestion').count()}, dropdown visible=${await page.locator('.symbol-suggestions').count()} (empty result says "No markets found" in the panel)`);
       await ctx.screenshot('search-nomatch');
       await act('unknown symbol enter', async () => {
         await search.press('Enter');
@@ -356,7 +365,7 @@ export const uiAudit: Scenario = {
         await search.click();
         await search.fill('BTCUSDT');
         await search.press('Enter');
-        await title('Binance', 'BTCUSDT', '1h').waitFor();
+        await title('Binance', 'BINANCE:BTCUSDT', '1h').waitFor();
       }),
     );
 
@@ -366,14 +375,14 @@ export const uiAudit: Scenario = {
       const seqs: string[][] = [['1d', '1h', '15m', '5m', '1m', '1h', '4h', '15m'], ['5m', '15m', '5m', '15m', '5m', '1h']];
       for (const seq of seqs) {
         await act(`rapid timeframes ${seq.join('>')}`, async () => {
-          for (const t of seq) await tf.selectOption(t); // no wait in between: back to back
+          for (const t of seq) await pickTimeframe(page, t); // no wait in between: back to back
           await settle(1500);
         });
         const last = seq[seq.length - 1];
         const legend = (await text(page.locator('.chart-legend .legend-title'))).trim();
-        const selected = await tf.inputValue();
+        const selected = await currentTimeframe(page);
         const ok = legend.endsWith(last) && selected === last;
-        notes.races.push(`timeframes ${seq.join('>')}: select=${selected} legend="${legend}" -> ${ok ? 'consistent' : 'STALE: the chart shows another timeframe than the select'}`);
+        notes.races.push(`timeframes ${seq.join('>')}: button=${selected} legend="${legend}" -> ${ok ? 'consistent' : 'STALE: the chart shows another timeframe than the toolbar'}`);
         // the candle spacing on the chart must match the final timeframe: compare with a fresh fetch
         const check = await page.evaluate(async (t) => {
           const r = await fetch(`/api/history?provider=binance&symbol=BTCUSDT&timeframe=${t}&bars=3`).then((x) => x.json() as Promise<Array<{ time: number }>>);
@@ -434,7 +443,7 @@ export const uiAudit: Scenario = {
       const during = await probe();
       // timeframe change while live: the stream must follow
       await act('timeframe while live', async () => {
-        await tf.selectOption('15m');
+        await pickTimeframe(page, '15m');
         await settle(1200);
       });
       await snap('timeframe change while live');
@@ -454,9 +463,9 @@ export const uiAudit: Scenario = {
     // ---- CSV import ----------------------------------------------------------------------------------------------
     const csvText = await readFile(path.join(EXAMPLES, 'sample-daily.csv'), 'utf8');
     const openCsv = async (): Promise<void> => {
-      // Import CSV sits in the More menu below 1601px, which covers the 1440px desktop capture too.
-      await openMore();
-      await page.getByRole('button', { name: /Import CSV/ }).first().click();
+      // Import CSV sits in the profile menu at every width.
+      await page.getByRole('button', { name: 'Menu', exact: true }).click();
+      await page.locator('.topbar-profile').getByRole('button', { name: /Import CSV/ }).click();
       await page.locator('.modal').waitFor();
     };
     await ctx.step('CSV import from examples/', async () => {
@@ -537,8 +546,7 @@ export const uiAudit: Scenario = {
     await ctx.step('Pine pane: add, type an error, remove', async () => {
       await snap('before Pine');
       await act('pine add', async () => {
-        await showSideSection(page, 'Indicators', narrow);
-        await page.locator('#add-indicator-select').selectOption('pine');
+        await addIndicatorFromBrowser(page, 'pine', narrow);
         // the add closes the narrow drawer and opens the Pine editor pane (a dialog on narrow)
         await page.locator('.pine-pane .pine-editor .cm-content').waitFor();
       });
@@ -645,10 +653,10 @@ export const uiAudit: Scenario = {
     });
     await ctx.step('drawer and More menu cycles with Esc', async () => {
       if (!narrow) return;
-      const railButton = page.getByRole('toolbar', { name: 'Side panel' }).getByRole('button', { name: 'Watchlist', exact: true });
+      const opener = page.locator('.topbar-pinned').getByRole('button', { name: 'Watchlist', exact: true });
       await snap('before drawer cycles');
       for (let i = 0; i < 5; i++) {
-        await railButton.click();
+        await opener.click();
         await page.getByRole('dialog', { name: 'Sidebar' }).waitFor();
         await page.keyboard.press('Escape');
         await page.getByRole('dialog', { name: 'Sidebar' }).waitFor({ state: 'detached' });
@@ -657,13 +665,13 @@ export const uiAudit: Scenario = {
         await page.getByRole('dialog', { name: 'More' }).waitFor({ state: 'detached' });
       }
       await snap('after 5 drawer + More cycles');
-      await railButton.click();
+      await opener.click();
       await page.getByRole('dialog', { name: 'Sidebar' }).waitFor();
       await ctx.screenshot('drawer');
       await scan('drawer');
       const d = (await page.getByRole('dialog', { name: 'Sidebar' }).boundingBox())!;
-      const rb = (await railButton.boundingBox())!;
-      notes.stack.push(`drawer open: drawer centre -> ${await topAt(page, d.x + d.width / 2, d.y + 200)}; the rail Watchlist button -> ${await topAt(page, rb.x + rb.width / 2, rb.y + rb.height / 2)}`);
+      const rb = (await opener.boundingBox())!;
+      notes.stack.push(`drawer open: drawer centre -> ${await topAt(page, d.x + d.width / 2, d.y + 200)}; the toolbar Watchlist button -> ${await topAt(page, rb.x + rb.width / 2, rb.y + rb.height / 2)}`);
       await page.keyboard.press('Escape');
     });
     await ctx.step('dock collapse, tab and zone clock', async () => {
@@ -689,7 +697,7 @@ export const uiAudit: Scenario = {
       await settle(500);
       await snap('after 6 provider switches');
       for (const t of ['1d', '1w', '1d', '1w', '1d', '1w']) {
-        await tf.selectOption(t).catch(() => undefined);
+        await pickTimeframe(page, t).catch(() => undefined);
         await settle(150);
       }
       await settle(500);
@@ -756,7 +764,7 @@ export const uiAudit: Scenario = {
       await page.goto('/');
       await ctx.waitForChart();
       await selectProvider('binance');
-      await title('Binance', 'BTCUSDT', '1h').waitFor();
+      await title('Binance', 'BINANCE:BTCUSDT', '1h').waitFor();
       // a provider failure: the fake upstream is stopped, then Load is pressed
       await ctx.upstream.stop();
       await act('load with the upstream down', async () => {
@@ -779,7 +787,7 @@ export const uiAudit: Scenario = {
         await selectProvider('kraken');
         await settle(1500);
       });
-      notes.states.push(`provider switched to Kraken with the upstream down: chart legend="${(await text(page.locator('.chart-legend .legend-title'))).trim()}", symbol box="${await search.inputValue()}", timeframe select="${await tf.inputValue()}", toasts=${JSON.stringify(await page.locator('.toast').allInnerTexts())} (a legend that still names the old provider means old candles sit under the new selection)`);
+      notes.states.push(`provider switched to Kraken with the upstream down: chart legend="${(await text(page.locator('.chart-legend .legend-title'))).trim()}", symbol box="${await search.inputValue()}", timeframe button="${await currentTimeframe(page)}", toasts=${JSON.stringify(await page.locator('.toast').allInnerTexts())} (a legend that still names the old provider means old candles sit under the new selection)`);
       await ctx.screenshot('provider-switch-failed');
       await act('search with the upstream down', async () => {
         await search.click();
@@ -807,6 +815,9 @@ export const uiAudit: Scenario = {
 
     // ---- narrow / desktop layout at both sizes ------------------------------------------------------------------
     await ctx.step('layout scan of the settled app', async () => {
+      // The steps above end on a market provider; the wait below looks for the demo chart.
+      await selectProvider('demo');
+      await settle(500);
       await page.goto('/');
       await ctx.waitForChart();
       await settle(400);

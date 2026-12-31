@@ -6,17 +6,29 @@ A rail beside the chart holds the drawing tools, one button per family of tools.
 
 ## In the OpenMarket theme
 
-With the OpenMarket theme picked in [Settings](getting-started.md#the-settings-popup) the rail takes the theme's sizes: a wider bar with bigger tool buttons and icons, the small arrow beside each tool instead of on its corner, a tighter pop-out list and a slimmer favourites bar. The tools keep their order and names, and the selected tool is lit, in the rail and in the favourites bar, as are the magnet and lock buttons while they are on. On a phone the rail stays hidden and the Drawing tools button in the chart's toolbar takes the theme's size. Classic looks exactly as before.
+The small arrow beside a tool opens its family's list. The selected tool is lit, in the rail and in the favourites bar, as are the magnet and lock buttons while they are on. On a phone the rail is hidden and the **Drawing tools** button in the chart's toolbar holds the tools.
 
-![The rail, the Lines list and the favourites bar in the OpenMarket theme](../evidence/theme/theme-openmarket-left-toolbar-desktop.png)
+![The rail, the Lines list and the favourites bar](../evidence/theme/theme-openmarket-left-toolbar-desktop.png)
 
 ## Families and pop-out lists
 
 Each button shows the tool you used last from its family (the first one at first). Click it to pick that tool. The button is pressed while the current tool is in its family. The families are Cursors, Lines, Fibonacci and Gann (with Fibonacci and Gann headings), Forecasting and measurers, Shapes (with Brushes and Shapes headings) Annotations and Icons (Icons, Emojis and Stickers; see [Text and notes](drawing-annotations.md#icons-emojis-and-stickers)); more appear as more tools arrive.
 
-Open a family's list with the small chevron on its button, a long press (half a second) or **ArrowRight** while the button has focus. The list groups tools under headings. Click a tool to pick it, which also makes it the family's button. Only one list is open at a time. An outside click or resizing the window closes it.
+Open a family's list with the small chevron on its button, a long press (half a second) or **ArrowRight** while the button has focus. The list groups tools under headings. Click a tool to pick it, which also makes it the family's button. Only one list is open at a time. An outside click or resizing the window closes it. A line divides each section from the one above, and a tool with a keyboard shortcut shows it beside its name.
 
-![The Lines list](../evidence/drawing-rail/drawing-rail-flyout-lines-desktop.png)
+![The Lines list with its shortcuts](../evidence/drawing-rail/drawing-rail-flyout-lines-desktop.png)
+
+### Tool shortcuts
+
+These pick a tool on the active chart (the one the top bar acts on). They do nothing while you type in a text field or drag a drawing, or while drawings are hidden. On a Mac, Alt is the **Option** key.
+
+| Keys | Tool |
+| --- | --- |
+| **Alt+T** | Trend line |
+| **Alt+H** | Horizontal line |
+| **Alt+J** | Horizontal ray |
+| **Alt+V** | Vertical line |
+| **Alt+C** | Cross line |
 
 From the keyboard: **ArrowUp** and **ArrowDown** move (wrapping), **Home** and **End** jump, **Enter** or **Space** picks, **F** stars or unstars the tool in focus, and **Escape** or **ArrowLeft** closes the list and puts focus back on the family's button.
 
@@ -30,7 +42,7 @@ Click the star beside a tool to favourite it; the list stays open. Favourites sh
 
 - **Cursors**: select, move and resize drawings. **Cross** is the usual crosshair. **Dot** and **Arrow** hide the crosshair lines (the price and time labels stay) and show a small dot or the plain arrow instead. The kind you pick is remembered.
 - **Eraser**: a press on a drawing deletes it (one undo step), a press on empty chart does nothing, and the pointer over a drawing shows it will be erased. It is off while drawings are hidden. Escape goes back to the cursor.
-- **Trend line**, **Ray**, **Info line**, **Extended line**, **Trend angle**, **Rectangle** and **Fibonacci retracement**: pick a tool, then click two points on the chart (or press, drag and release). The info line labels its price change, bars, angle and distance, the extended line continues both ways to the edge of the chart, and the trend angle draws an arc with its angle in degrees and a dotted horizontal from the first point.
+- **Trend line**, **Ray**, **Info line**, **Extended line**, **Trend angle**, **Rectangle** and **Fibonacci retracement**: pick a tool, then click two points on the chart (or press, drag and release, while [Draw by holding](#drawing-options) is on). The info line labels its price change, bars, angle and distance, the extended line continues both ways to the edge of the chart, and the trend angle draws an arc with its angle in degrees and a dotted horizontal from the first point.
 - **Fib time zone**, **Fib speed resistance fan**, **Fib circles**, **Fib spiral** and **Fib speed resistance arcs**: two points each, like the retracement. **Trend-based fib extension**, **Fib channel**, **Trend-based fib time**, **Fib wedge** and **Pitchfan** take three points, like the pitchforks (see [Fibonacci tools](drawing-fib-gann.md)).
 - **Gann box**, **Gann square fixed**, **Gann square** and **Gann fan**: two points each, under the Gann heading of the same family (see [Fibonacci and Gann tools](drawing-fib-gann.md#gann-tools)).
 - **XABCD pattern**, **Cypher pattern**, **ABCD pattern**, **Head and shoulders**, **Triangle pattern** and **Three drives**: click four to seven points one by one (see [Chart patterns](drawing-patterns.md)).
@@ -45,7 +57,7 @@ Click the star beside a tool to favourite it; the list stays open. Favourites sh
   - Regression trend takes two points. It fits a straight line to the chosen price (close, open, high, low, hl2, hlc3 or ohlc4) of the bars between them, and draws a line above and below it at the chosen number of standard deviations (2 to begin with), with a fill. It follows the bars as they change and can extend left and right. With fewer than two bars between the points it draws nothing.
   - Flat top/bottom takes three points: a sloped edge from the first two and a flat edge at the third point's price, filled between.
   - Disjoint channel takes three points: a first edge from the first two, and a second edge that starts at the third and mirrors the first edge's rise, so the two edges are not parallel. They are filled between.
-  - Three-point drawings are placed with three clicks or taps, or press, drag and release for the first two and then a click or tap. Each placed point stays, a preview follows the pointer for the next one, and Escape cancels the drawing.
+  - Three-point drawings are placed with three clicks or taps, or press, drag and release for the first two and then a click or tap (with [Draw by holding](#drawing-options) off, clicks or taps only). Each placed point stays, a preview follows the pointer for the next one, and Escape cancels the drawing.
 - **Brush** and **Highlighter** (the Brushes section, at the top of the Shapes list; the Shapes button shows Brush until you pick another tool): press, drag and release to draw a freehand stroke, with a live preview, on a mouse, a pen or one finger (a second finger cancels the stroke and the chart takes the pinch). A stroke that barely moves is not saved and the tool stays picked; Escape cancels one in progress. Strokes are thinned when you let go, to at most 200 points, and follow zoom, pan and timeframe changes.
   - Brush has colour, opacity, width (up to 10), smoothing (0 to 20, 5 to begin with; it only changes how the saved stroke is drawn, so you can change it later) and an optional fill, shown when the stroke ends close to where it started. Highlighter is a wide translucent stroke (yellow, width 20, from 5 to 40) with round ends.
   - A stroke has no point handles: click it to select it, drag it to move the whole stroke, and open Settings with a double-click.
@@ -101,13 +113,46 @@ The rail also has:
 - **Stay in drawing mode**: after each drawing the tool stays picked, so the next press starts another one. Escape or picking another tool returns to the cursor, and the Measure still goes back to the cursor after one use.
 - **Lock all drawings**: no drawing can be moved or resized, and none shows handles. You can still select, right-click and delete them. Turning it off restores each drawing's own lock (see the right-click menu).
 - **Hide all drawings**: hides every drawing without deleting it.
-- **Delete all drawings**: after a confirm, deletes all drawings for the current source. One undo step brings them back.
+- **Drawing options** (the sliders button): opens the [Drawing options](#drawing-options) menu.
+- **Remove** (the trash button): opens the [Remove menu](#remove-menu).
 
 The rail scrolls when the window is short.
 
 ![The magnet modes menu on the rail](../evidence/drawing-manage/drawing-manage-magnet-menu-desktop.png)
 
 ![Magnet, Stay in drawing mode and Lock all drawings switched on](../evidence/drawing-manage/drawing-manage-switches-on-desktop.png)
+
+### Drawing options
+
+The sliders button under **Hide all drawings** opens a menu (click it, or press the right arrow key while it has focus; **Escape** closes it). On a phone the drawing menu lists the same items. All three settings are remembered.
+
+- **Draw by holding** (on at first): press, drag and release places a drawing's first two points. With it off a release never places a point, so you click or tap each one. **Brush** and **Highlighter** are always drawn by holding, and the **Image** tool is still sized by dragging.
+- **Toolbar after drawing** (on at first): a new drawing is selected and shows its [floating toolbar](#floating-toolbar). With it off nothing is selected after you place a drawing; a new table still opens its first cell for typing.
+- **New drawings show on**: **This chart only** (the first choice), **All charts in this layout** or **All my layouts**. Every choice is limited to charts on the same symbol. A pasted drawing takes this choice too, while a duplicate keeps its original's. The **Sync** group of a drawing's [floating toolbar](#floating-toolbar) changes where that one drawing shows.
+
+![The Drawing options menu](../evidence/drawing-rail/drawing-rail-options-desktop.png)
+
+With two charts of one symbol, a line drawn on the first with **This chart only** is not on the second:
+
+![A line on the left chart only, of two charts on one symbol](../evidence/drawing-rail/drawing-rail-this-chart-only-desktop.png)
+
+A drawing that shows on one chart or one layout stays with it: it is not in a copy made with **Make a copy**, and it cannot be seen while that chart is off the screen or after that layout is deleted. Choose **All my layouts** for a drawing you want everywhere.
+
+### Remove menu
+
+The trash button lists what it can remove from the chart, with a live count on each item:
+
+- **Remove N Tools**: the drawings this chart shows (those of other charts and layouts stay). It asks first, and one undo step brings them back.
+- **Remove N Indicators**: every indicator on the chart.
+- **Remove N On-chart Indicators**: those without a pane of their own, such as moving averages and Volume. An indicator that is not drawn now (hidden, or off on this timeframe) counts here too.
+- **Remove N Off-chart Indicators**: those with their own pane below the price, such as RSI and MACD.
+- **Remove All**: the drawings and the indicators, after one confirm.
+
+An item with nothing to remove is off. Removing indicators asks first and **cannot be undone**; after **Remove All**, undo brings back only the drawings. **ArrowUp**, **ArrowDown**, **Home** and **End** move through the menu, **Enter** picks and **Escape** closes it. On a phone the drawing menu lists the same five items.
+
+![The Remove menu](../evidence/drawing-manage/drawing-manage-remove-menu-desktop.png)
+
+![The Remove items in the phone's drawing menu](../evidence/drawing-manage/drawing-manage-remove-menu-narrow.png)
 
 ## Selecting several drawings
 
@@ -131,38 +176,75 @@ Right-click a drawing to select it and open its menu, headed by its name (or its
 - **Rename**: type a name in the menu and press Enter (Escape cancels). The name is up to 60 characters and shows in the menu header.
 - **Clone**: puts a copy just above the original. Holding **Ctrl or Cmd** while you drag a drawing clones it and drags the copy; one undo removes both. On a locked drawing it clones without moving.
 - **Copy and paste**: **Ctrl or Cmd+C** copies the selected drawing and **Ctrl or Cmd+V** pastes it on top of the active chart, selected. The clipboard is shared by every chart in the tab, so you can paste onto a chart showing another symbol; the copy keeps its times and prices.
-- **Hide**: takes the drawing off the chart (not painted, not clickable, not picked by a selection box, no axis labels). A hidden drawing cannot be right-clicked, so show it again from the Object tree below, or with undo. This is separate from **Hide all drawings** in the rail.
+- **Hide**: takes the drawing off the chart (not painted, not clickable, not picked by a selection box, no axis labels). A hidden drawing cannot be right-clicked, so show it again from [Objects](#objects) below, or with undo. This is separate from **Hide all drawings** in the rail.
 - **Order**: drawings paint in order, the last on top. Bring to front, Bring forward, Send backward and Send to back change it.
 
 ![A trend line pasted onto a chart of another symbol](../evidence/drawing-manage/drawing-manage-pasted-other-chart-desktop.png)
 
-Right-click empty chart for **Add alert at** the price, **Paste** (off while nothing is copied) and **Remove drawings** (the same confirm as Delete all drawings, off with no drawings).
+Right-click empty chart for **Add alert at** the price, **Paste** (off while nothing is copied) and **Remove drawings** (the same confirm as **Remove N Tools** in the [Remove menu](#remove-menu), off with no drawings).
 
 ![The empty chart menu](../evidence/drawing-manage/drawing-manage-empty-menu-desktop.png)
 
 ### Floating toolbar
 
-With the cursor tool, select one drawing and a small toolbar floats above it (below it when there is no room above, always inside the chart) and follows it as you pan, zoom, drag the price scale or resize the chart. It has a colour swatch row (plus a custom colour), a width list and a line style list, each only for the settings the tool has; then **Settings**, **Lock** (pressed while locked), **Clone**, **Delete** and **More**, which holds the same items as the right-click menu. Each quick pick is one undo step and also works on a locked drawing. The toolbar hides while you drag, while the settings dialog or a text editor is open, with Hide all drawings on, and when two or more drawings are selected. Pressing it never draws, drags or pans the chart.
+With the cursor tool, select one drawing and a small toolbar floats above it (below it when there is no room above, always inside the chart) and follows it as you pan, zoom, drag the price scale or resize the chart. Each change is one undo step and also works on a locked drawing. The toolbar hides while you drag a drawing, while the settings dialog or a text editor is open, with Hide all drawings on, and when two or more drawings are selected. Pressing it never draws, drags or pans the chart.
 
-![The floating toolbar with its colour popover](../evidence/drawing-toolbar/drawing-toolbar-colour-desktop.png)
+![The floating toolbar over a selected trend line](../evidence/drawing-toolbar/drawing-toolbar-selected-desktop.png)
+
+From left to right, each shown only when the drawing has that setting:
+
+- **Grip**: drag it to move the toolbar out of the way. It stays that far from the drawing, inside the chart, for whatever you select next, until you reload.
+- **Colours**: click a swatch to use it. **+** picks a new colour, applies it and puts it first; up to eight recent colours are remembered. **-** removes the drawing's current colour from the swatches without changing the drawing.
+- **Width**: type a number and press Enter, or use the arrow keys or the mouse wheel to step it. It stays within what the tool allows.
+- **Line style**: solid, dashed or dotted.
+- **Lock** (pressed while locked).
+- **Style template**: **Save as default** makes this drawing's style the start of every new drawing of its tool; **Apply default** gives this drawing the saved one.
+- **Settings**, **More** and **Delete**.
+
+![A colour added to the swatches and applied](../evidence/drawing-toolbar/drawing-toolbar-colour-desktop.png)
+
+![The toolbar dragged below its drawing by the grip](../evidence/drawing-toolbar/drawing-toolbar-moved-desktop.png)
+
+**More** has **Duplicate**, **Copy**, **Bring to front**, **Send to back**, the **Show on** presets, the **Sync** choices and **Hide**. Show on picks the timeframes that show the drawing, counted from the chart's current unit (seconds, minutes, hours, days, weeks, months): **All intervals**, **This and above** (this unit and longer), **This and below** (this unit and shorter) or **Only this**. The settings dialog's Visibility tab sets any other mix. **Sync** sets where this drawing shows: **This chart only**, **All charts in this layout** or **All my layouts** (on the same symbol), each one undo step. Rename, Bring forward, Send backward and Lock are also in the right-click menu.
 
 ![The More menu of the toolbar](../evidence/drawing-toolbar/drawing-toolbar-more-desktop.png)
 
-### Object tree
+A selected path, brush or highlighter stroke keeps its own colour and shows a dot on each path point, or at each end of a stroke.
 
-The **Object tree** button in the side rail (the stacked-layers icon, after Indicators; on a narrow screen it is one of the drawer's section buttons; in the OpenMarket theme it is the **Layers** button in the chart toolbar) lists every drawing of the active chart, top-most first. Switching the active chart, its symbol or its data changes the list; with no drawings it says "No drawings on this chart".
+![A selected path with its toolbar, below a brush and a highlighter stroke](../evidence/drawing-toolbar/drawing-toolbar-path-desktop.png)
 
-![The Object tree beside the chart](../evidence/drawing-manage/drawing-manage-tree-desktop.png)
+### Objects
 
-Each row shows the tool's icon, the drawing's name (or its tool) and four buttons: the **eye** hides or shows it, the **lock** locks or unlocks it, the **pencil** renames it and the **bin** deletes it. A hidden drawing's row is dimmed; so is one that does not show on the current timeframe (its tooltip says so).
+The **Layers** button in the chart toolbar (the **Objects** section of the side panel) lists what is on the active chart. Switching the active chart, its symbol or its data changes the lists.
 
-- **Select**: click a row to select that drawing on the chart; **Shift+click** adds or removes it. Selected rows are marked. While Hide all is on, the list says so and a click does not select.
-- **Rename**: double-click the name or press the pencil, type, then Enter (Escape cancels, leaving the field keeps the name).
+![The Objects panel beside the chart](../evidence/drawing-manage/drawing-manage-tree-desktop.png)
+
+**Sources** has the chart's symbol with its data feed, then one row per indicator. An indicator's **eye** hides or shows it, the same as the eye in the chart's legend; a hidden indicator's row is dimmed.
+
+#### Object tree
+
+**Drawings** lists every drawing, top-most first ("No drawings on this chart" when there are none). Each row shows the tool's icon, the drawing's name (or its tool) and an **eye**. Point at a row (or tab to it) for **Locate** (scrolls the chart to the drawing; not for drawings pinned to the screen), **Delete**, **Lock** or **Unlock**, **Settings** and **Hide** or **Show**. A hidden drawing's row is dimmed; so is one that does not show on the current timeframe (its tooltip says so).
+
+- **Select**: click a row to select that drawing on the chart and open its [properties](#object-properties); **Shift+click** adds or removes it. Selected rows are marked. While Hide all is on, the list says so and a click does not select.
+- **Several at once**: with two or more selected, a bar under the list has **Hide**, **Lock** or **Unlock**, **Delete** and a close button that clears the selection.
+- **Rename**: double-click the name, type, then Enter (Escape cancels, leaving the field keeps the name).
 - **Reorder**: drag a row; a line shows where it will land. Dropping it lower in the list sends the drawing further back in the paint order.
+
+![Two drawings selected, with the selection bar](../evidence/drawing-manage/drawing-manage-objects-selection-desktop.png)
 
 ![Dragging a row to reorder](../evidence/drawing-manage/drawing-manage-tree-drag-desktop.png)
 
-Every change from the list is one undo step on that chart, the same as from the keyboard or the menu.
+#### Object properties
+
+With the Objects section open, selecting one drawing (in the list or on the chart) shows its properties. The back arrow returns to the list and keeps the selection; the eye, bin and target buttons hide, delete and locate the drawing.
+
+![The properties of a path after changing its colour, width and line style](../evidence/drawing-manage/drawing-manage-objects-properties-edited-desktop.png)
+
+- **Stroke**: the colour (as a hex code or from the swatch) and its opacity, the line style and the width, for tools that have them. The tool's other style settings follow.
+- **Position**: the number of anchor points and, for up to three, each point's price and UTC time (its place on the screen for a pinned drawing).
+- **Show on**: **All intervals**, a chip for each timeframe unit, and **This and above**, **This and below** or **Only this**, counted from the chart's unit. Switching All intervals off keeps only the chart's unit.
+
+A change shows on the chart when you finish it (pick a colour, release a slider, press Enter or leave a field) and is one undo step. Locked drawings can be edited here too.
 
 ## Settings
 
@@ -200,7 +282,7 @@ The dialog fits a phone screen.
 
 ## Where they are saved
 
-Drawings are saved per symbol on the server, and keep their place across zoom, timeframe changes and live bars. Charts on the same market share their drawings. Drawings saved by an older version are carried over, and drawings from a newer version (a tool or a setting this version does not know) are kept as they are and written back unchanged, though this version does not show them.
+Drawings are saved per symbol on the server, and keep their place across zoom, timeframe changes and live bars. Which charts of that symbol show a drawing is its [new-drawings choice](#drawing-options): this chart only unless you pick otherwise. Drawings made before that choice existed show on every chart of their symbol in every layout. Drawings saved by an older version are carried over, and drawings from a newer version (a tool or a setting this version does not know) are kept as they are and written back unchanged, though this version does not show them.
 
 Pictures added with the [Image tool](drawing-annotations.md#image) are kept on the Vost server, not in your browser, so they are not lost when you clear the site's data and they show in any browser on the same server. A "Picture missing" box appears only for a picture the server no longer has.
 

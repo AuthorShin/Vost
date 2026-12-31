@@ -6,10 +6,10 @@
  * internal ids (`@107`), so each market has a resolver from the readable Vost
  * symbol (any letter case) to the exact Hyperliquid coin.
  */
-import type { Candle, SymbolSuggestion } from '../../shared/market.ts';
+import type { Candle, PerpStats, SymbolSuggestion } from '../../shared/market.ts';
 import { catalogEntry } from '../../shared/providerCatalog.ts';
 import { InputError, NotFoundError } from './errors.ts';
-import { paginateBackwards } from './exchange.ts';
+import { paginateBackwards, toPerpStats } from './exchange.ts';
 import { noDataInSpan } from './range.ts';
 import { createSymbolCache, type SymbolCache } from './symbolCache.ts';
 import type { AdapterContext, ProviderAdapter } from './types.ts';
@@ -121,17 +121,37 @@ export function parseHyperliquidCandle(r: HlCandle): Candle {
   return { time: Math.floor(Number(r.t) / 1000), open: Number(r.o), high: Number(r.h), low: Number(r.l), close: Number(r.c), volume: Number(r.v) };
 }
 
+/** The markets as suggestions, without the delisted ones. */
+function tradable(all: HyperliquidMarket[]): SymbolSuggestion[] {
+  return all.filter((m) => !m.delisted).map(({ symbol, label, exchange, type }) => ({ symbol, label, exchange, type }));
+}
+
 /** Case-insensitive search on symbol and label; delisted markets are left out. Prefix matches first. */
 export function searchMarkets(all: HyperliquidMarket[], query: string): SymbolSuggestion[] {
   const q = query.trim().toUpperCase();
-  const direct: HyperliquidMarket[] = [];
-  const rest: HyperliquidMarket[] = [];
-  for (const m of all) {
-    if (m.delisted) continue;
+  const direct: SymbolSuggestion[] = [];
+  const rest: SymbolSuggestion[] = [];
+  for (const m of tradable(all)) {
     if (m.symbol.toUpperCase().startsWith(q)) direct.push(m);
     else if (m.symbol.toUpperCase().includes(q) || (m.label ?? '').toUpperCase().includes(q)) rest.push(m);
   }
-  return [...direct, ...rest].slice(0, MAX_SEARCH).map(({ symbol, label, exchange, type }) => ({ symbol, label, exchange, type }));
+  return [...direct, ...rest].slice(0, MAX_SEARCH);
+}
+
+type AssetCtxs = [PerpMeta, Array<{ markPx?: string; funding?: string }>];
+
+/** The contexts are listed in the order of `universe`. Funding settles hourly, on the whole UTC hour. */
+export function parseAssetCtxs(res: AssetCtxs, symbol: string, nowMs: number): PerpStats {
+  const { provider } = KINDS.perps;
+  const q = symbol.trim().toUpperCase();
+  const i = res?.[0]?.universe?.findIndex((u) => u.name.toUpperCase() === q) ?? -1;
+  const ctx = i < 0 ? undefined : res[1]?.[i];
+  const hour = 3_600_000;
+  return toPerpStats(provider, symbol.trim(), { markPrice: ctx?.markPx, fundingRate: ctx?.funding, nextFundingTime: (Math.floor(nowMs / hour) + 1) * hour, intervalHours: 1 });
+}
+
+async function fetchHyperliquidStats(ctx: AdapterContext, symbol: string): Promise<PerpStats> {
+  return parseAssetCtxs(await post<AssetCtxs>(ctx, 'perps', { type: 'metaAndAssetCtxs' }), symbol, Date.now());
 }
 
 function makeAdapter(kind: HyperliquidKind): ProviderAdapter {
@@ -139,6 +159,8 @@ function makeAdapter(kind: HyperliquidKind): ProviderAdapter {
   const popular = catalogEntry(id)!.popularSymbols;
   return {
     id,
+    listSymbols: async (ctx) => tradable(await loadMarkets(kind, ctx, ctx.symbols)),
+    ...(kind === 'perps' ? { perpStats: fetchHyperliquidStats } : {}),
 
     async search(ctx, query) {
       if (!query.trim()) return popular;

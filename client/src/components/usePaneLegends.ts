@@ -1,6 +1,7 @@
 import type { IChartApi, ISeriesApi, MouseEventParams, Time } from 'lightweight-charts';
 import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react';
 import { legendValueText, paneLegendHtml } from '../lib/paneLegend';
+import { lastSeriesValue } from '../lib/seriesValues';
 import { paneFactors, recordFactors, type PaneFactors } from '../lib/subPaneSizes';
 
 type ValueSeries = ISeriesApi<'Line'> | ISeriesApi<'Baseline'> | ISeriesApi<'Histogram'>;
@@ -16,6 +17,11 @@ export interface PaneReg {
   entries: Array<{ title: string; color: string; series: ValueSeries }>;
   /** Decimals of every value; absent = the default format. */
   precision?: number;
+  nameHidden?: boolean;
+  /** The values are USD, shown in compact money. */
+  money?: boolean;
+  /** Why the pane draws nothing now; read at each refresh, so it changes without a rebuild. */
+  note?: () => string | null;
 }
 
 /**
@@ -70,8 +76,7 @@ function valueAt(series: ValueSeries, param: MouseEventParams<Time> | null): num
     const d = param.seriesData.get(series) as { value?: number } | undefined;
     return d?.value ?? null;
   }
-  const data = series.data() as ReadonlyArray<{ value?: number }>;
-  return data.length > 0 ? (data[data.length - 1].value ?? null) : null;
+  return lastSeriesValue(series);
 }
 
 /**
@@ -117,8 +122,19 @@ export function usePaneLegends(
           name: reg.name,
           params: reg.params,
           precision: reg.precision,
+          nameHidden: reg.nameHidden,
+          money: reg.money,
+          note: reg.note?.(),
           entries: reg.entries.map((e) => ({ title: e.title, color: e.color, value: valueAt(e.series, param) })),
         });
+        // With the name not shown, the legend's box still says whose it is.
+        if (reg.nameHidden) {
+          div.setAttribute('role', 'group');
+          div.setAttribute('aria-label', [reg.name, ...reg.params].join(' '));
+        } else {
+          div.removeAttribute('role');
+          div.removeAttribute('aria-label');
+        }
         if (html.get(reg.id) !== next) {
           html.set(reg.id, next);
           const text = texts.get(reg.id);

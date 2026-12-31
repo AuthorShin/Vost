@@ -1,7 +1,8 @@
-import type { IChartApi, ISeriesApi } from 'lightweight-charts';
+import type { IChartApi } from 'lightweight-charts';
 import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { MOUSE_HIT, TOUCH_HIT, WEAK_MAGNET_PX, snapToBar, type Pt } from '../../lib/drawingGeometry';
+import { MOUSE_HIT, TOUCH_HIT, WEAK_MAGNET_PX, snapToBar, type Pt, timeToLogical } from '../../lib/drawingGeometry';
+import { locateRange } from '../../lib/objectProperties';
 import { flushStorage } from '../../lib/storage';
 import {
   add,
@@ -24,6 +25,13 @@ import {
   stateImageKeys,
   persistedImageKeys,
   anchorRange,
+  inScope,
+  keepElsewhere,
+  scopeFor,
+  shownIn,
+  withScope,
+  type ChartPlace,
+  type ScopeKind,
   type Anchor,
   type Drawing,
   type DrawingsState,
@@ -32,7 +40,7 @@ import {
 import { addAll, normalizeRect, only, prune, toggle } from '../../lib/drawingSelection';
 import { drawingKeyAction } from '../../lib/drawingKeys';
 import { DRAG_PX, closesOnFirst, endDraft, endFreehand, extendFreehand, isOpenEnded, moveDraft, pressDraft, releaseDraft, secondFinger, startDraft, startFreehand, undoPoint, type Draft } from '../../lib/drawingDraft';
-import { CURSOR, ERASER, type CursorKind, type RailEntry } from '../../lib/drawingRail';
+import { allEntries, CURSOR, ERASER, type CursorKind, type RailEntry } from '../../lib/drawingRail';
 import { useStore } from '../../state/store';
 import { DrawingPrimitive } from './drawingPrimitive';
 import { NotePopups } from './notePopups';
@@ -51,6 +59,7 @@ import { useDrawingSettings } from './useDrawingSettings';
 import type { DragMods } from './tools/types';
 import { ANCHOR_COUNTS, CAPTION_TOOLS, CELL_TOOLS, GLYPH_TOOLS, PANE_TOOLS, TEXT_TOOLS, TRANSIENT_TOOLS, VALIDATORS, getTool, type DrawingTool } from './tools';
 import { useChart, useChartStore } from '../../state/chartContext';
+import type { MainSeriesApi } from './mainSeries';
 
 export { CURSOR, ERASER };
 
@@ -140,7 +149,7 @@ function isEditable(t: EventTarget | null): boolean {
  */
 export function useDrawings(
   chart: IChartApi | null,
-  series: ISeriesApi<'Candlestick'> | null,
+  series: MainSeriesApi | null,
   containerRef: RefObject<HTMLDivElement | null>,
   /** Whether this chart is the active one: only then do the keyboard shortcuts act on it. */
   active = true,
@@ -155,6 +164,11 @@ export function useDrawings(
   const magnetStrength = useStore((s) => s.drawingMagnetStrength);
   const lockAll = useStore((s) => s.drawingsLocked);
   const stayMode = useStore((s) => s.drawingStayMode);
+  const drawByHolding = useStore((s) => s.drawingDrawByHolding);
+  const toolbarAfter = useStore((s) => s.drawingToolbarAfter);
+  const newScope = useStore((s) => s.drawingNewScope);
+  const chartId = useChart((s) => s.id);
+  const layoutId = useStore((s) => s.savedLayouts.currentId);
   const defaults = useStore((s) => s.drawingDefaults);
   const timeframe = useChart((s) => s.timeframe);
   const cursorKind = useStore((s) => s.cursorKind);
@@ -198,6 +212,12 @@ export function useDrawings(
   keyRef.current = key;
   hasDataRef.current = hasData;
 
+  /** Where this chart is: what decides which drawings of its source it shows. */
+  const hereRef = useRef<ChartPlace>({ layout: layoutId, chart: chartId });
+  hereRef.current = { layout: layoutId, chart: chartId };
+  primRef.current?.setHere(hereRef.current);
+  const getHere = useCallback(() => hereRef.current, []);
+
   const publishRef = useRef<() => void>(() => {});
   const toolbarRefreshRef = useRef<() => void>(() => {});
   const toolbarFollowRef = useRef<(p: DrawingPrimitive) => () => void>(() => () => {});
@@ -212,11 +232,14 @@ export function useDrawings(
     return st;
   }, []);
 
+  /** The drawings this chart shows. */
+  const shownDrawings = useCallback(() => shownIn(getState().drawings, hereRef.current), [getState]);
+
   const sync = useCallback(() => {
-    // A hidden drawing cannot be selected.
+    // A drawing that is hidden, or shows elsewhere, cannot be selected.
     if (selectedRef.current.length > 0) {
-      const hid = new Set(getState().drawings.filter((d) => d.hidden === true).map((d) => d.id));
-      if (selectedRef.current.some((id) => hid.has(id))) selectedRef.current = selectedRef.current.filter((id) => !hid.has(id));
+      const gone = new Set(getState().drawings.filter((d) => d.hidden === true || !inScope(d, hereRef.current)).map((d) => d.id));
+      if (selectedRef.current.some((id) => gone.has(id))) selectedRef.current = selectedRef.current.filter((id) => !gone.has(id));
     }
     popupsRef.current.prune(getState().drawings);
     primRef.current?.setPopups(popupsRef.current.hovered, popupsRef.current.pinned);
@@ -237,7 +260,7 @@ export function useDrawings(
   const setState = useCallback(
     (next: DrawingsState, persist: boolean) => {
       statesRef.current.set(keyRef.current, next);
-      setDrawingCount(next.drawings.length);
+      setDrawingCount(shownIn(next.drawings, hereRef.current).length);
       if (persist) {
         drawingsStorage().set(keyRef.current, next.drawings);
         imageSweeper().schedule();
@@ -269,14 +292,21 @@ export function useDrawings(
   );
   const restore = useCallback((k: string, drawings: Drawing[]) => {
     const st = statesRef.current.get(k);
-    if (st) statesRef.current.set(k, { ...st, drawings });
+    if (st) statesRef.current.set(k, { ...st, drawings: keepElsewhere(drawings, st.drawings, hereRef.current) });
   }, []);
-  const { settings, openSettings, settingsOpenRef } = useDrawingSettings({ sourceKey: key, getState, restore, setState, select });
+  const { settings, openSettings, settingsOpenRef } = useDrawingSettings({ sourceKey: key, getState, getHere, restore, setState, select });
 
   /* A new timeframe or default style changes what shows and how. */
   useEffect(() => {
     sync();
   }, [timeframe, defaults, sync]);
+
+  /** Selects a drawing just placed, unless Toolbar after drawing is off: then nothing is selected. */
+  const selectNew = useCallback((id: string) => {
+    selectedRef.current = useStore.getState().drawingToolbarAfter ? only(id) : [];
+  }, []);
+  /** Where a drawing made here shows: the "New drawings show on" choice. */
+  const newDrawingScope = useCallback(() => scopeFor(useStore.getState().drawingNewScope, hereRef.current), []);
 
   /** The rail's pick: any tool, Cursor too, clears a measure left on the chart. */
   const pickTool = useCallback(
@@ -317,6 +347,15 @@ export function useDrawings(
     },
     [pickTool, adoptPicture],
   );
+
+  /* A pick asked for from outside (the command palette). One this panel cannot take (the Tape view) is dropped, not kept for later. */
+  const toolRequest = useChart((s) => s.toolRequest);
+  useEffect(() => {
+    if (!toolRequest) return;
+    chartStore.getState().clearToolRequest();
+    const entry = allEntries().find((e) => e.key === toolRequest.key);
+    if (entry && active) pickEntry(entry);
+  }, [toolRequest, active, pickEntry, chartStore]);
 
   /** The picker's choice: the tool is armed with the entry and the item follows the pointer until it is placed. */
   const choosePick = useCallback(
@@ -370,12 +409,13 @@ export function useDrawings(
       if (target.cell && target.id !== null) {
         // A table cell may be emptied: the table stays.
         setState(setCell(getState(), target.id, target.cell.row, target.cell.col, text), true);
-        selectedRef.current = only(target.id);
+        if (target.fresh) selectNew(target.id);
+        else selectedRef.current = only(target.id);
       } else if (target.id === null) {
         if (text) {
           const id = newDrawingId();
-          setState(add(getState(), { id, tool: target.tool, anchors: target.anchors, text }), true);
-          selectedRef.current = only(id);
+          setState(add(getState(), withScope({ id, tool: target.tool, anchors: target.anchors, text }, newDrawingScope())), true);
+          selectNew(id);
         }
       } else if (!text) {
         setState(remove(getState(), target.id), true);
@@ -386,7 +426,7 @@ export function useDrawings(
       }
       sync();
     },
-    [getState, setState, sync],
+    [getState, setState, sync, selectNew, newDrawingScope],
   );
 
   /** Opens the note input at an anchor; for an existing note pass its id and text. Renders at once so it can take focus. */
@@ -415,7 +455,7 @@ export function useDrawings(
 
   /** Opens the cell input over a cell of a table; Tab commits it and opens the next cell, the last one closes. */
   const openCell = useCallback(
-    (id: string, row: number, col: number) => {
+    (id: string, row: number, col: number, fresh = false) => {
       const d = getState().drawings.find((x) => x.id === id);
       if (!d || !CELL_TOOLS.has(d.tool)) return;
       if (editTargetRef.current?.id === id && editTargetRef.current.cell?.row === row && editTargetRef.current.cell.col === col) return;
@@ -424,7 +464,7 @@ export function useDrawings(
       const cells = getState().drawings.find((x) => x.id === id)?.cells;
       if (cells?.[row]?.[col] === undefined) return;
       const style = editorStyle(d.tool, d.style, useStore.getState().drawingDefaults);
-      const target: EditorTarget = { id, tool: d.tool, anchors: d.anchors, text: cells[row][col], style, key: ++editorKeyRef.current, cell: { row, col } };
+      const target: EditorTarget = { id, tool: d.tool, anchors: d.anchors, text: cells[row][col], style, key: ++editorKeyRef.current, cell: { row, col }, fresh };
       const pos = editorPlace(target);
       if (!pos) return;
       editTargetRef.current = target;
@@ -439,7 +479,7 @@ export function useDrawings(
           onTab: (t, dir) => {
             commitEditor(target, t);
             const next = stepCell(getState().drawings.find((x) => x.id === id)?.cells ?? cells, row, col, dir);
-            if (next) openCellRef.current(id, next.row, next.col);
+            if (next) openCellRef.current(id, next.row, next.col, fresh);
           },
         }),
       );
@@ -450,14 +490,15 @@ export function useDrawings(
   const openCellRef = useRef(openCell);
   openCellRef.current = openCell;
 
-  const deleteAll = useCallback(() => {
-    if (getState().drawings.length === 0) return;
-    if (!window.confirm('Delete all drawings on this chart?')) return;
-    setState(removeAll(getState()), true);
+  /** Removes every drawing this chart shows as one undo step; `confirm: false` when the caller has already asked. */
+  const deleteAll = useCallback((opts?: { confirm: boolean }) => {
+    if (shownDrawings().length === 0) return;
+    if (opts?.confirm !== false && !window.confirm('Delete all drawings on this chart?')) return;
+    setState(removeAll(getState(), hereRef.current), true);
     selectedRef.current = [];
     draftRef.current = null;
     sync();
-  }, [getState, setState, sync]);
+  }, [getState, shownDrawings, setState, sync]);
 
   const edit = useCallback(
     (id: string) => {
@@ -468,10 +509,21 @@ export function useDrawings(
     },
     [getState, openEditor, openSettings],
   );
-  const actions = useDrawingActions({ getState, setState, selectedRef, primRef, containerRef, hiddenRef, sync, edit, deleteAll });
+  const locate = useCallback(
+    (id: string) => {
+      const d = getState().drawings.find((x) => x.id === id);
+      const view = chart?.timeScale().getVisibleLogicalRange();
+      if (!chart || !d || !view || getTool(d.tool)?.paneAnchored) return;
+      const times = chartStore.getState().candles.map((c) => c.time);
+      const range = locateRange(view, d.anchors.map((a) => timeToLogical(times, a.time)), times.length);
+      if (range) chart.timeScale().setVisibleLogicalRange(range);
+    },
+    [chart, chartStore, getState],
+  );
+  const actions = useDrawingActions({ getState, getHere, setState, selectedRef, primRef, containerRef, hiddenRef, sync, edit, locate, deleteAll });
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
-  publishRef.current = usePublishDrawings({ active, sourceKey: key, getState, selectedRef, primRef, hiddenRef, actions });
+  publishRef.current = usePublishDrawings({ active, sourceKey: key, getState, getHere, selectedRef, primRef, hiddenRef, actions });
 
   const toolbar = useDrawingToolbar({
     getState,
@@ -481,6 +533,7 @@ export function useDrawings(
     containerRef,
     hiddenRef,
     toolRef,
+    writeStyle: actions.setStyleFields,
     isDragging: () => dragRef.current != null,
     isEditing: () => editTargetRef.current != null || settingsOpenRef.current != null,
   });
@@ -510,7 +563,7 @@ export function useDrawings(
     };
   }, [chart, containerRef, editorPlace]);
 
-  /* Primitive on the candle series. */
+  /* Primitive on the main series. */
   useEffect(() => {
     if (!chart || !series) return;
     let cachedFor: unknown = null;
@@ -524,6 +577,7 @@ export function useDrawings(
       return cachedTimes;
     }, () => chartStore.getState().timeframe, () => useStore.getState().drawingDefaults, () => chartStore.getState().candles);
     prim.setLockAll(lockAllRef.current);
+    prim.setHere(hereRef.current);
     series.attachPrimitive(prim);
     primRef.current = prim;
     const unfollow = toolbarFollowRef.current(prim);
@@ -548,9 +602,20 @@ export function useDrawings(
     editTargetRef.current = null;
     popupsRef.current.clear();
     setEditor(null);
-    setDrawingCount(getState().drawings.length);
+    setDrawingCount(shownDrawings().length);
     sync();
-  }, [key, sync, getState]);
+  }, [key, sync, shownDrawings]);
+
+  /* Another current layout under the same chart (Make a copy): other drawings show, and the history of the old place is dropped. */
+  const placeRef = useRef(`${layoutId} ${chartId}`);
+  useEffect(() => {
+    const place = `${layoutId} ${chartId}`;
+    if (placeRef.current === place) return;
+    placeRef.current = place;
+    for (const [k, st] of statesRef.current) statesRef.current.set(k, emptyState(st.drawings));
+    setDrawingCount(shownDrawings().length);
+    sync();
+  }, [layoutId, chartId, sync, shownDrawings]);
 
   /* Pictures: move the ones this browser still holds to the server, then whether the server can store them, the references this tab holds, a repaint when a picture is decoded, a first sweep. */
   useEffect(() => {
@@ -731,14 +796,14 @@ export function useDrawings(
       draftEndedAt = performance.now();
       if (getTool(id)?.cells) {
         // A table is placed with empty cells and the first one is typed in at once.
-        const created = { id: newDrawingId(), tool: id, anchors, cells: emptyCells(TABLE_DEFAULT_ROWS, TABLE_DEFAULT_COLS) };
+        const created = withScope({ id: newDrawingId(), tool: id, anchors, cells: emptyCells(TABLE_DEFAULT_ROWS, TABLE_DEFAULT_COLS) }, newDrawingScope());
         setState(add(getState(), created), true);
         draftRef.current = null;
         measureRef.current = null;
         afterDrawing();
-        selectedRef.current = only(created.id);
+        selectNew(created.id);
         sync();
-        openCell(created.id, 0, 0);
+        openCell(created.id, 0, 0, true);
         return;
       }
       if (id === IMAGE_TOOL) {
@@ -751,10 +816,10 @@ export function useDrawings(
           sync();
           return;
         }
-        const created = { id: newDrawingId(), tool: id, anchors, image: { ...picture } };
+        const created = withScope({ id: newDrawingId(), tool: id, anchors, image: { ...picture } }, newDrawingScope());
         setState(add(getState(), created), true);
         afterDrawing();
-        selectedRef.current = only(created.id);
+        selectNew(created.id);
         sync();
         return;
       }
@@ -766,11 +831,11 @@ export function useDrawings(
         return;
       }
       const glyph = getTool(id)?.glyph ? armedGlyph(id) : '';
-      setState(add(getState(), { id: newDrawingId(), tool: id, anchors, ...(glyph ? { glyph } : {}) }), true);
-      const created = getState().drawings.at(-1)!;
+      const created = withScope({ id: newDrawingId(), tool: id, anchors, ...(glyph ? { glyph } : {}) }, newDrawingScope());
+      setState(add(getState(), created), true);
       draftRef.current = null;
       afterDrawing();
-      selectedRef.current = only(created.id);
+      selectNew(created.id);
       sync();
     };
 
@@ -1064,7 +1129,7 @@ export function useDrawings(
         return;
       }
       if (draft && draft.phase === 'pressing') {
-        const step = releaseDraft(draft, point(e), getTool(draft.tool)?.placed ?? getTool(draft.tool)?.anchors ?? 2);
+        const step = releaseDraft(draft, point(e), getTool(draft.tool)?.placed ?? getTool(draft.tool)?.anchors ?? 2, useStore.getState().drawingDrawByHolding);
         if (step.done) finish(step.done, draft.tool);
         else {
           draftRef.current = step.draft;
@@ -1185,7 +1250,7 @@ export function useDrawings(
       el.removeEventListener('touchstart', eat, true);
       el.style.cursor = '';
     };
-  }, [chart, containerRef, getState, setState, setTool, sync, openEditor, openCell, openSettings]);
+  }, [chart, containerRef, getState, setState, setTool, sync, openEditor, openCell, openSettings, selectNew, newDrawingScope]);
 
   /* A new mode or cursor kind shows at once, without waiting for the pointer to move. */
   useEffect(() => {
@@ -1206,7 +1271,7 @@ export function useDrawings(
         statesRef.current.set(changed, { ...st, drawings: list });
         if (changed !== keyRef.current) return;
         selectedRef.current = prune(selectedRef.current, list);
-        setDrawingCount(list.length);
+        setDrawingCount(shownIn(list, hereRef.current).length);
         sync();
       }),
     [sync],
@@ -1224,6 +1289,13 @@ export function useDrawings(
         drafting: draftRef.current != null && !getTool(draftRef.current.tool)?.freehand && isOpenEnded(getTool(draftRef.current.tool)?.anchors ?? 2),
       });
       if (!action) return;
+      if (action.startsWith('tool:')) {
+        e.preventDefault(); // Alt+letter is a browser menu access key in some browsers
+        const toolId = action.slice('tool:'.length);
+        const entry = allEntries().find((x) => x.toolId === toolId);
+        if (entry) pickEntry(entry);
+        return;
+      }
       if (action === 'escape') {
         if (draftRef.current || toolRef.current !== CURSOR || measureRef.current) {
           measureRef.current = null;
@@ -1269,7 +1341,7 @@ export function useDrawings(
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, getState, setState, setTool, sync, settingsOpenRef]);
+  }, [active, getState, setState, setTool, sync, settingsOpenRef, pickEntry]);
 
   /* The Image tool takes a picture pasted from the system clipboard; with none in it the drawing clipboard is pasted as always. */
   useEffect(() => {
@@ -1333,13 +1405,22 @@ export function useDrawings(
     toggleLockAll: () => useStore.getState().setDrawingsLocked(!lockAll),
     toggleStayMode: () => useStore.getState().setDrawingStayMode(!stayMode),
     toggleHidden: () => useStore.getState().setDrawingsHidden(!hidden),
+    drawByHolding,
+    toggleDrawByHolding: () => useStore.getState().setDrawingDrawByHolding(!drawByHolding),
+    toolbarAfter,
+    toggleToolbarAfter: () => useStore.getState().setDrawingToolbarAfter(!toolbarAfter),
+    /** Where new drawings show. */
+    newScope,
+    setNewScope: (k: ScopeKind) => useStore.getState().setDrawingNewScope(k),
     deleteAll,
     /** Lock, rename, order, clone, copy and paste, and the lookup behind the right-click menu. */
     actions,
     drawingCount,
     /** The floating toolbar's model (null when it is hidden) and its quick style edit. */
     toolbar: toolbar.model,
-    setStyleField: toolbar.setStyleField,
+    toolbarEdits: toolbar.edits,
+    toolbarOffset: toolbar.offset,
+    setToolbarOffset: toolbar.setOffset,
     /** The open settings dialog's model, or null. */
     settings,
     /** The glyph tool whose picker is open, or null; the chosen item arms the tool. */

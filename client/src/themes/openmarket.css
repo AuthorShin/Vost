@@ -1,4 +1,7 @@
-/* The OpenMarket theme: the measured tokens of docs/spikes/openmarket-theme/tokens.md. client/src/lib/theme.ts holds the same colours for the canvases; theme.test.ts fails if the two drift apart. */
+/* The OpenMarket theme: the measured tokens of docs/spikes/openmarket-theme/tokens.md. client/src/lib/theme.ts holds the same colours for the canvases; theme.test.ts fails if the two drift apart.
+   It is the only look, and its rules stay scoped to `data-theme="openmarket"` (set on <html> by client/index.html and
+   server/docsTheme.ts): the scope is what ranks them above the base rules of styles.css, so unscoping would change which
+   rule wins in many places for no visible gain. */
 
 @font-face {
   font-family: 'Vost Inter';
@@ -91,6 +94,8 @@
 }
 
 :root[data-theme='openmarket'] {
+  /* the browser's own parts (calendar popup, select list, scrollbars) draw for a dark ground; gray inherits it */
+  color-scheme: dark;
   --bg: #0f0f0f;
   --bg-2: #161616;
   --panel: #171717;
@@ -139,6 +144,29 @@
   --tab-rule: #f2f2f2;
   --radius-lg: 12px;
   --control-h: 34px;
+  /* the ink of washes and hairlines (--mode-fg-rgb), and the inks over them */
+  --ink-rgb: 255, 255, 255;
+  --ink-strong: #ffffff;
+  --ink-sub: #b8b8b8;
+  --control-hover-border: #3d3d3d;
+  --legend-title: #9a9a9a;
+  --legend-value: #dbdbdb;
+  --legend-backing: #0f0f0fb3;
+  --legend-btn: #8c8c8c;
+  --legend-btn-hover: #b8b8b8;
+  --legend-btn-hover-bg: rgba(255, 255, 255, 0.05);
+  --legend-btn-hover-border: #ffffff26;
+  --shadow-sheet: 0 -8px 28px rgba(0, 0, 0, 0.5);
+  /* Pine editor syntax colours */
+  --syn-keyword: #c792ea;
+  --syn-type: #ffcb6b;
+  --syn-namespace: #82aaff;
+  --syn-meta: #f78c6c;
+  --syn-comment: #5c6784;
+  --syn-string: #c3e88d;
+  --syn-number: #f78c6c;
+  --syn-special: #89ddff;
+  --syn-operator: #89ddff;
 }
 
 /* controls: dialogs, menus, tooltips, toasts, form controls */
@@ -165,20 +193,21 @@
 }
 
 /* menus and popovers */
-:root[data-theme='openmarket'] .symbol-suggestions,
 :root[data-theme='openmarket'] .legend-menu,
 :root[data-theme='openmarket'] .drawing-flyout,
 :root[data-theme='openmarket'] .conn-pop,
 :root[data-theme='openmarket'] .zone-pop,
 :root[data-theme='openmarket'] .chart-range-panel,
 :root[data-theme='openmarket'] .topbar-more-pop,
+:root[data-theme='openmarket'] .profile-submenu,
 :root[data-theme='openmarket'] .chart-context-menu,
 :root[data-theme='openmarket'] .drawing-menu-pop,
 :root[data-theme='openmarket'] .layout-menu,
 :root[data-theme='openmarket'] .chart-switcher-menu,
 :root[data-theme='openmarket'] .lm-menu,
 :root[data-theme='openmarket'] .dt-popover,
-:root[data-theme='openmarket'] .ind-defaults-menu,
+:root[data-theme='openmarket'] .ind-template-menu,
+:root[data-theme='openmarket'] .help-popover,
 :root[data-theme='openmarket'] .alert-popup {
   background: var(--menu-bg);
   border-top-color: var(--floating-border);
@@ -188,20 +217,21 @@
   box-shadow: var(--shadow-floating);
 }
 
-:root[data-theme='openmarket'] .symbol-suggestions,
 :root[data-theme='openmarket'] .legend-menu,
 :root[data-theme='openmarket'] .drawing-flyout,
 :root[data-theme='openmarket'] .conn-pop,
 :root[data-theme='openmarket'] .zone-pop,
 :root[data-theme='openmarket'] .chart-range-panel,
 :root[data-theme='openmarket'] .topbar-more-pop,
+:root[data-theme='openmarket'] .profile-submenu,
 :root[data-theme='openmarket'] .chart-context-menu,
 :root[data-theme='openmarket'] .drawing-menu-pop,
 :root[data-theme='openmarket'] .layout-menu,
 :root[data-theme='openmarket'] .chart-switcher-menu,
 :root[data-theme='openmarket'] .lm-menu,
 :root[data-theme='openmarket'] .dt-popover,
-:root[data-theme='openmarket'] .ind-defaults-menu {
+:root[data-theme='openmarket'] .ind-template-menu,
+:root[data-theme='openmarket'] .help-popover {
   border-left-color: var(--floating-border);
 }
 
@@ -214,7 +244,36 @@
 
 :root[data-theme='openmarket'] .chart-context-menu-sep,
 :root[data-theme='openmarket'] .lm-sep {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(var(--ink-rgb), 0.1);
+}
+
+/* layout menu and templates: search field, current row, key chip and the chosen section */
+:root[data-theme='openmarket'] .lm-search {
+  background: var(--input-bg);
+  border-color: var(--input-border);
+  border-radius: var(--radius-sm);
+}
+
+:root[data-theme='openmarket'] .lm-search:focus-within {
+  border-color: var(--focus);
+}
+
+:root[data-theme='openmarket'] .lm-menu .lm-item:hover,
+:root[data-theme='openmarket'] .lm-menu .lm-item:focus-visible,
+:root[data-theme='openmarket'] .lm-menu .lm-current,
+:root[data-theme='openmarket'] .tpl-row:hover,
+:root[data-theme='openmarket'] .tpl-row:focus-within {
+  background: var(--hover);
+}
+
+:root[data-theme='openmarket'] .lm-key {
+  background: rgba(var(--ink-rgb), 0.1);
+  border-radius: var(--radius-sm);
+}
+
+:root[data-theme='openmarket'] .tpl-nav .tpl-section[aria-current='true'] {
+  background: var(--primary-bg);
+  color: var(--primary-ink);
 }
 
 /* tooltip */
@@ -241,17 +300,17 @@
 }
 
 /* buttons */
-:root[data-theme='openmarket'] button:not([class]):not(:is(.symbol-suggestions, .legend-menu, .drawing-flyout, .conn-pop, .zone-pop, .chart-range-panel, .topbar-more-pop, .chart-context-menu, .drawing-menu-pop, .layout-menu, .chart-switcher-menu, .lm-menu, .dt-popover, .ind-defaults-menu, .topbar) *) {
+:root[data-theme='openmarket'] button:not([class]):not(:is(.symbol-search, .legend-menu, .drawing-flyout, .conn-pop, .zone-pop, .chart-range-panel, .topbar-more-pop, .chart-context-menu, .drawing-menu-pop, .layout-menu, .chart-switcher-menu, .lm-menu, .dt-popover, .ind-template-menu, .topbar) *) {
   background: var(--panel-3);
   border-color: var(--border-2);
   color: var(--text);
   border-radius: var(--radius-sm);
 }
 
-:root[data-theme='openmarket'] button:not([class]):hover:not(:disabled):not(:is(.symbol-suggestions, .legend-menu, .drawing-flyout, .conn-pop, .zone-pop, .chart-range-panel, .topbar-more-pop, .chart-context-menu, .drawing-menu-pop, .layout-menu, .chart-switcher-menu, .lm-menu, .dt-popover, .ind-defaults-menu, .topbar) *) {
+:root[data-theme='openmarket'] button:not([class]):hover:not(:disabled):not(:is(.symbol-search, .legend-menu, .drawing-flyout, .conn-pop, .zone-pop, .chart-range-panel, .topbar-more-pop, .chart-context-menu, .drawing-menu-pop, .layout-menu, .chart-switcher-menu, .lm-menu, .dt-popover, .ind-template-menu, .topbar) *) {
   background: var(--panel-3);
-  border-color: #3d3d3d;
-  color: #ffffff;
+  border-color: var(--control-hover-border);
+  color: var(--ink-strong);
 }
 
 :root[data-theme='openmarket'] button.primary {
@@ -281,7 +340,13 @@
 :root[data-theme='openmarket'] button.icon:hover:not(:disabled) {
   background: var(--hover);
   border-color: transparent;
-  color: #ffffff;
+  color: var(--ink-strong);
+}
+
+/* A chart corner toggle that is on (Show trades): the ghost rules above would hide it. */
+:root[data-theme='openmarket'] .chart-toolbar > button.ghost.active {
+  background: var(--active);
+  color: var(--text);
 }
 
 :root[data-theme='openmarket'] button:focus-visible {
@@ -319,7 +384,6 @@
 :root[data-theme='openmarket'] .ds-row select,
 :root[data-theme='openmarket'] .ds-row input[type='text'],
 :root[data-theme='openmarket'] .ds-row input[type='number'],
-:root[data-theme='openmarket'] .symbol-suggestions select,
 :root[data-theme='openmarket'] .legend-menu select,
 :root[data-theme='openmarket'] .drawing-flyout select,
 :root[data-theme='openmarket'] .conn-pop select,
@@ -332,8 +396,7 @@
 :root[data-theme='openmarket'] .chart-switcher-menu select,
 :root[data-theme='openmarket'] .lm-menu select,
 :root[data-theme='openmarket'] .dt-popover select,
-:root[data-theme='openmarket'] .ind-defaults-menu select,
-:root[data-theme='openmarket'] .symbol-suggestions input[type="text"],
+:root[data-theme='openmarket'] .ind-template-menu select,
 :root[data-theme='openmarket'] .legend-menu input[type="text"],
 :root[data-theme='openmarket'] .drawing-flyout input[type="text"],
 :root[data-theme='openmarket'] .conn-pop input[type="text"],
@@ -346,8 +409,7 @@
 :root[data-theme='openmarket'] .chart-switcher-menu input[type="text"],
 :root[data-theme='openmarket'] .lm-menu input[type="text"],
 :root[data-theme='openmarket'] .dt-popover input[type="text"],
-:root[data-theme='openmarket'] .ind-defaults-menu input[type="text"],
-:root[data-theme='openmarket'] .symbol-suggestions input[type="number"],
+:root[data-theme='openmarket'] .ind-template-menu input[type="text"],
 :root[data-theme='openmarket'] .legend-menu input[type="number"],
 :root[data-theme='openmarket'] .drawing-flyout input[type="number"],
 :root[data-theme='openmarket'] .conn-pop input[type="number"],
@@ -360,21 +422,123 @@
 :root[data-theme='openmarket'] .chart-switcher-menu input[type="number"],
 :root[data-theme='openmarket'] .lm-menu input[type="number"],
 :root[data-theme='openmarket'] .dt-popover input[type="number"],
-:root[data-theme='openmarket'] .ind-defaults-menu input[type="number"] {
+:root[data-theme='openmarket'] .ind-template-menu input[type="number"] {
   min-height: var(--control-h);
   box-sizing: border-box;
 }
 
-/* checkboxes and radios */
+:root[data-theme='openmarket'] .ind-template-select {
+  background: var(--input-bg);
+  border-color: var(--input-border);
+  min-height: var(--control-h);
+}
+
+:root[data-theme='openmarket'] .ind-template-select:hover,
+:root[data-theme='openmarket'] .ind-template-select[aria-expanded='true'] {
+  border-color: var(--input-border-hover);
+}
+
+/*
+ * Checkboxes and radios, drawn here. A settings tile's radio lies invisible over its picture and is left alone. The
+ * marks are borders, so they survive a forced-colours mode.
+ */
 :root[data-theme='openmarket'] input[type='checkbox'],
-:root[data-theme='openmarket'] input[type='radio'] {
-  accent-color: var(--primary-bg);
+:root[data-theme='openmarket'] input[type='radio']:not(.settings-tile input) {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  min-height: 14px;
+  padding: 0;
+  vertical-align: -2px;
+  background: transparent;
+  border: 1px solid var(--check-off-border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+:root[data-theme='openmarket'] input[type='radio']:not(.settings-tile input) {
+  border-radius: 50%;
+}
+
+:root[data-theme='openmarket'] input[type='checkbox']:hover:not(:disabled),
+:root[data-theme='openmarket'] input[type='radio']:not(.settings-tile input):hover:not(:disabled) {
+  border-color: var(--ink-sub);
+}
+
+:root[data-theme='openmarket'] input[type='checkbox']:checked,
+:root[data-theme='openmarket'] input[type='checkbox']:indeterminate,
+:root[data-theme='openmarket'] input[type='radio']:not(.settings-tile input):checked {
+  background: var(--primary-bg);
+  border-color: var(--primary-bg);
+}
+
+:root[data-theme='openmarket'] input[type='checkbox']:checked:hover:not(:disabled),
+:root[data-theme='openmarket'] input[type='checkbox']:indeterminate:hover:not(:disabled),
+:root[data-theme='openmarket'] input[type='radio']:not(.settings-tile input):checked:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+:root[data-theme='openmarket'] input[type='checkbox']:checked::before {
+  content: '';
+  width: 4px;
+  height: 8px;
+  border: solid var(--primary-ink);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+:root[data-theme='openmarket'] input[type='checkbox']:indeterminate::before {
+  content: '';
+  width: 8px;
+  height: 0;
+  border: 0;
+  border-top: 2px solid var(--primary-ink);
+  transform: none;
+}
+
+:root[data-theme='openmarket'] input[type='radio']:not(.settings-tile input):checked::before {
+  content: '';
+  border: 3px solid var(--primary-ink);
+  border-radius: 50%;
+}
+
+:root[data-theme='openmarket'] input[type='checkbox']:disabled,
+:root[data-theme='openmarket'] input[type='radio']:not(.settings-tile input):disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 :root[data-theme='openmarket'] input[type='checkbox']:focus-visible,
 :root[data-theme='openmarket'] input[type='radio']:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* number fields: no spinner in Firefox, muted arrows in place of the browser's buttons elsewhere */
+:root[data-theme='openmarket'] input[type='number'] {
+  appearance: textfield;
+}
+
+:root[data-theme='openmarket'] input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  align-self: center;
+  width: 10px;
+  height: 16px;
+  margin: 0 0 0 4px;
+  background: var(--muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' fill='none' stroke='black' stroke-width='1.5'%3E%3Cpath d='M2 6l3-3 3 3M2 10l3 3 3-3'/%3E%3C/svg%3E") center / 10px 16px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' fill='none' stroke='black' stroke-width='1.5'%3E%3Cpath d='M2 6l3-3 3 3M2 10l3 3 3-3'/%3E%3C/svg%3E") center / 10px 16px no-repeat;
+  cursor: pointer;
+}
+
+:root[data-theme='openmarket'] input[type='number']::-webkit-inner-spin-button:hover {
+  background: var(--text);
 }
 
 /* tab strips inside dialogs */
@@ -386,12 +550,12 @@
 :root[data-theme='openmarket'] .ds-tab:hover,
 :root[data-theme='openmarket'] .glyph-tab:hover,
 :root[data-theme='openmarket'] .glyph-tab:focus-visible {
-  color: #b8b8b8;
+  color: var(--ink-sub);
 }
 
 :root[data-theme='openmarket'] .ds-tab.active,
 :root[data-theme='openmarket'] .glyph-tab.active {
-  color: #ffffff;
+  color: var(--ink-strong);
 }
 
 :root[data-theme='openmarket'] .ds-tab.active {
@@ -402,6 +566,163 @@
   border-color: var(--tab-rule);
 }
 
+
+/*
+ * Dropdown lists: where the browser can theme a select's list (`appearance: base-select`, Chrome and Edge) the list is
+ * drawn like the app's menus; other browsers keep their own list and skip this whole block. A pseudo-element or
+ * pseudo-class that a browser may not know has a rule of its own, as one unknown selector drops its whole list.
+ */
+@supports (appearance: base-select) {
+  :root[data-theme='openmarket'] select:not([multiple], [hidden]) {
+    appearance: base-select;
+  }
+
+  :root[data-theme='openmarket'] select:not([multiple], [hidden])::picker(select) {
+    appearance: base-select;
+  }
+
+  /*
+   * The closed field takes the box of the browser's own menu list: 4px inside the padding before the text, 16px after
+   * it for the arrow and 1px above and below. The hidden list shares the one column, so the field is as wide as the
+   * longest choice whichever is chosen. The arrow is a background, not ::picker-icon: a long choice is cut at the
+   * content box, which would cut an icon in the padding too.
+   */
+  :root[data-theme='openmarket'] select:not([multiple], [hidden]) {
+    display: inline-grid;
+    grid-template-columns: auto;
+    align-content: center;
+    align-items: center;
+    gap: 0;
+    padding: 6px 24px 6px 12px;
+    line-height: normal;
+    letter-spacing: normal;
+    word-spacing: normal;
+    text-transform: none;
+    text-indent: 0;
+    text-shadow: none;
+    white-space: nowrap;
+    overflow: clip;
+    overflow-clip-margin: content-box;
+    cursor: default;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%239a9a9a' stroke-width='1.8'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 3px center;
+  }
+
+  :root[data-theme='openmarket'] select:not([multiple], [hidden])::picker-icon {
+    display: none;
+  }
+
+  /* the fields with a padding of their own; each names the same attributes so that it outweighs the rule above */
+  :root[data-theme='openmarket'] .param-field select:not([multiple], [hidden]),
+  :root[data-theme='openmarket'] .pine-input select:not([multiple], [hidden]) {
+    padding: 4px 22px 4px 10px;
+  }
+
+  :root[data-theme='openmarket'] .quick-trade select:not([multiple], [hidden]) {
+    padding: 1px 20px 1px 8px;
+  }
+
+  :root[data-theme='openmarket'] .topbar select:not([multiple], [hidden]) {
+    padding: 0 24px 0 12px;
+  }
+
+  /* 22px high, under the 24px the browser asks of a themed select */
+  :root[data-theme='openmarket'] .replay-strip select:not([multiple], [hidden]) {
+    min-height: 0;
+    padding: 0 22px 0 10px;
+  }
+
+  /* the browser's own list field fades a disabled one to this */
+  :root[data-theme='openmarket'] select:disabled {
+    opacity: 0.7;
+  }
+
+  /* the field keeps its focused border while the focus is on a row of its list */
+  :root[data-theme='openmarket'] select:not([multiple], [hidden]):open {
+    border-color: var(--focus);
+  }
+
+  :root[data-theme='openmarket'] select:not([multiple], [hidden])::picker(select):not(:popover-open) {
+    display: block;
+    grid-area: 2 / 1;
+    position: static;
+    visibility: hidden;
+    width: auto;
+    height: 0;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+  }
+
+  :root[data-theme='openmarket'] select:not([multiple], [hidden]):not(:open) option {
+    display: block;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+  }
+
+  :root[data-theme='openmarket'] select:not([multiple], [hidden]):not(:open) option::checkmark {
+    display: none;
+  }
+
+  :root[data-theme='openmarket'] select:not([multiple], [hidden])::picker(select):popover-open {
+    box-sizing: border-box;
+    margin-block: 4px;
+    padding: 4px;
+    background: var(--menu-bg);
+    color: var(--text);
+    border: 1px solid var(--floating-border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-floating);
+    font-family: var(--font-ui);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  :root[data-theme='openmarket'] select:not([multiple], [hidden]):open option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    min-height: 30px;
+    padding: 5px 8px;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    font-size: 12px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  :root[data-theme='openmarket'] select:not([multiple], [hidden]):open option:hover {
+    background: var(--hover);
+  }
+
+  :root[data-theme='openmarket'] select:not([multiple], [hidden]):open option:focus-visible {
+    background: var(--hover);
+  }
+
+  /* the tick of the current choice, in the app's place: right of the text */
+  :root[data-theme='openmarket'] select:not([multiple], [hidden]):open option::checkmark {
+    order: 1;
+    flex: none;
+    width: 12px;
+    margin-left: auto;
+    content: '\2713';
+  }
+
+  :root[data-theme='openmarket'] select:not([multiple], [hidden]):open option:disabled {
+    background: transparent;
+    color: var(--muted);
+    cursor: default;
+  }
+}
 
 /*
  * Chart legend. Values are the measured legend tokens of docs/spikes/openmarket-theme/tokens.md ("Chart: legend,
@@ -417,10 +738,12 @@
 :root[data-theme='openmarket'] .chart-legend .legend-title,
 :root[data-theme='openmarket'] .legend-row-name,
 :root[data-theme='openmarket'] .pane-legend .pane-legend-title {
-  color: #9a9a9a;
+  color: var(--legend-title);
   font-weight: 600;
 }
 
+:root[data-theme='openmarket'] .chart-legend .legend-ccy,
+:root[data-theme='openmarket'] .chart-legend .legend-badge,
 :root[data-theme='openmarket'] .chart-legend .legend-ohlc,
 :root[data-theme='openmarket'] .chart-legend .legend-sub,
 :root[data-theme='openmarket'] .legend-row-entry,
@@ -432,28 +755,28 @@
 :root[data-theme='openmarket'] .chart-legend .legend-sub b,
 :root[data-theme='openmarket'] .legend-row-entry,
 :root[data-theme='openmarket'] .pane-legend .pane-legend-entry {
-  color: #dbdbdb;
-  background: #0f0f0fb3;
+  color: var(--legend-value);
+  background: var(--legend-backing);
 }
 
 /* The entries carry an inline plot colour, which beats any rule on the entry;
    the value is the bold child, so colour it directly. */
 :root[data-theme='openmarket'] .legend-row-entry b,
 :root[data-theme='openmarket'] .pane-legend .pane-legend-entry b {
-  color: #dbdbdb;
+  color: var(--legend-value);
 }
 
 :root[data-theme='openmarket'] .legend-btn {
-  color: #8c8c8c;
+  color: var(--legend-btn);
   height: 20px;
   border: 1px solid transparent;
 }
 
 :root[data-theme='openmarket'] .legend-btn:hover,
 :root[data-theme='openmarket'] .legend-btn:focus-visible {
-  color: #b8b8b8;
-  background: rgba(255, 255, 255, 0.05);
-  border-color: #ffffff26;
+  color: var(--legend-btn-hover);
+  background: var(--legend-btn-hover-bg);
+  border-color: var(--legend-btn-hover-border);
 }
 
 @media (max-width: 600px) {
@@ -495,6 +818,78 @@
   padding: 0 16px;
   min-width: 0;
   border-bottom: 1px solid var(--border);
+  /* a shade under the chart toolbar, so that the selected tab joins the toolbar (stills 0412 and 2110) */
+  background: var(--bg);
+}
+
+:root[data-theme='openmarket'][data-mode='light'] .topbar-om .topbar-nav,
+:root[data-theme='openmarket'][data-mode='cream'] .topbar-om .topbar-nav {
+  background: var(--panel-3);
+}
+
+/* the tab strip sits one nav gap after the layouts button and reaches over the nav row's bottom rule */
+:root[data-theme='openmarket'] .topbar-om .layout-tabs {
+  margin: 0 0 -1px -8px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .layout-tab:not(.selected):hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+:root[data-theme='openmarket'] .topbar-om .layout-tab.selected {
+  border-color: var(--border);
+  background: var(--bg-2);
+  color: var(--text);
+}
+
+/* the selected tab's flared foot: a quarter circle of the tab's colour and rule on either side */
+:root[data-theme='openmarket'] .topbar-om .layout-tab.selected::before,
+:root[data-theme='openmarket'] .topbar-om .layout-tab.selected::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .layout-tab.selected::before {
+  right: 100%;
+  background: radial-gradient(circle at 0 0, transparent 7px, var(--border) 7px, var(--border) 8px, var(--bg-2) 8px);
+}
+
+:root[data-theme='openmarket'] .topbar-om .layout-tab.selected::after {
+  left: 100%;
+  background: radial-gradient(circle at 100% 0, transparent 7px, var(--border) 7px, var(--border) 8px, var(--bg-2) 8px);
+}
+
+/* a rule between two tabs, neither of them selected */
+:root[data-theme='openmarket'] .topbar-om .layout-tab:not(.selected):not(:last-child):not(:has(+ .selected))::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  bottom: 7px;
+  width: 1px;
+  height: 16px;
+  background: var(--border-2);
+}
+
+:root[data-theme='openmarket'] .topbar-om button.layout-tab-close:hover,
+:root[data-theme='openmarket'] .topbar-om button.layout-tab-new:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+:root[data-theme='openmarket'] .topbar-om .layout-name-btn[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+:root[data-theme='openmarket'] .topbar-om .layout-name-btn[aria-expanded='true'] > .topbar-icon:last-child {
+  transform: rotate(180deg);
+}
+
+:root[data-theme='openmarket'] .lm-menu .lm-heading {
+  font-weight: 600;
 }
 
 :root[data-theme='openmarket'] .topbar-om .brand {
@@ -588,6 +983,19 @@
   gap: 8px;
 }
 
+/* The symbol box and the provider select: one height. The open box is the search panel's input and keeps its own size. */
+:root[data-theme='openmarket'] .topbar-om .topbar-symbol .symbol-search:not(.open) input {
+  box-sizing: border-box;
+  width: 180px;
+  height: 32px;
+  text-overflow: ellipsis;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-symbol select {
+  box-sizing: border-box;
+  height: 32px;
+}
+
 :root[data-theme='openmarket'] .topbar-om .topbar-chart-controls {
   display: flex;
   align-items: center;
@@ -599,9 +1007,91 @@
   border-radius: 6px;
 }
 
+/* The chart type button and its menu (still 0756). The menu is fixed, so the scroll box does not clip it. */
+:root[data-theme='openmarket'] .topbar-om .chart-type-btn {
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+}
+
+:root[data-theme='openmarket'] .topbar-om .chart-type-pop {
+  width: 232px;
+  padding: 4px;
+  gap: 0;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-scroll .chart-type-pop {
+  top: 84px;
+  max-height: calc(100vh - 92px);
+  max-height: calc(100dvh - 92px);
+}
+
+:root[data-theme='openmarket'] .chart-type-list {
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-theme='openmarket'] .chart-type-group {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--floating-border, var(--border));
+}
+
+:root[data-theme='openmarket'] .chart-type-group:last-child {
+  border-bottom: 0;
+}
+
+:root[data-theme='openmarket'] .topbar-om .chart-type-pop .chart-type-group > button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 30px;
+  box-sizing: border-box;
+  padding: 3px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+
+:root[data-theme='openmarket'] .topbar-om .chart-type-pop .chart-type-group > button:hover:not([aria-disabled='true']),
+:root[data-theme='openmarket'] .topbar-om .chart-type-pop .chart-type-group > button:focus-visible,
+:root[data-theme='openmarket'] .topbar-om .chart-type-pop .chart-type-group > button[aria-checked='true'] {
+  background: var(--hover, rgba(127, 127, 127, 0.12));
+}
+
+:root[data-theme='openmarket'] .topbar-om .chart-type-pop .chart-type-group > button[aria-disabled='true'] {
+  color: var(--muted-2);
+  cursor: default;
+}
+
+:root[data-theme='openmarket'] .chart-type-list .chart-type-icon {
+  flex: none;
+  width: 18px;
+}
+
+:root[data-theme='openmarket'] .chart-type-label {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-theme='openmarket'] .chart-type-sub {
+  font-size: 11px;
+  color: var(--muted-2);
+}
+
 /* Pop-ups of the scrolling part leave it: fixed, at their place in the flow, so the scroll box does not clip them. */
-:root[data-theme='openmarket'] .topbar-om .topbar-scroll .layout-menu,
-:root[data-theme='openmarket'] .topbar-om .topbar-scroll .symbol-suggestions {
+:root[data-theme='openmarket'] .topbar-om .topbar-scroll .layout-menu {
   position: fixed;
   top: auto;
   left: auto;
@@ -609,10 +1099,6 @@
 
 :root[data-theme='openmarket'] .topbar-om .topbar-scroll .layout-menu {
   margin-top: 34px;
-}
-
-:root[data-theme='openmarket'] .topbar-om .topbar-scroll .symbol-suggestions {
-  margin-top: 6px;
 }
 
 :root[data-theme='openmarket'] .topbar-om .topbar-pinned {
@@ -624,8 +1110,7 @@
   margin-left: auto;
 }
 
-:root[data-theme='openmarket'] .topbar-om .topbar-pinned button,
-:root[data-theme='openmarket'] .topbar-om .topbar-pinned .badge {
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned button {
   height: 32px;
   min-width: 32px;
   border-radius: 8px;
@@ -641,9 +1126,49 @@
   justify-content: center;
 }
 
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned .pine-toggle {
+  justify-content: center;
+  padding: 0 6px;
+}
+
 :root[data-theme='openmarket'] .topbar-om .topbar-pinned .pine-toggle:has(.btn-label) {
-  width: auto;
   padding: 0 10px;
+}
+
+/*
+ * One box for the group's controls, not for the rows of their pop-ups: flat until hovered, pressed or open.
+ * Live and Replay drop the badge look (Live's dot alone gives its state), Pine its pill.
+ */
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > button,
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > * > button {
+  border-color: transparent;
+  background: transparent;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > button.badge,
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > button.pine-toggle {
+  color: var(--muted);
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > button:hover:not(:disabled),
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > * > button:hover:not(:disabled) {
+  background: rgba(var(--ink-rgb, 255, 255, 255), 0.05);
+  color: var(--text);
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > button.active,
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > button[aria-pressed='true'],
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > button[aria-expanded='true'],
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > * > button.active,
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > * > button[aria-pressed='true'],
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > * > button[aria-expanded='true'] {
+  background: var(--active);
+  color: var(--text);
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-pinned > button svg {
+  width: 16px;
+  height: 16px;
 }
 
 :root[data-theme='openmarket'] .topbar-om .topbar-pinned .topbar-more-pop {
@@ -657,11 +1182,6 @@
 
   :root[data-theme='openmarket'] .topbar-om .topbar-nav {
     height: 54px;
-  }
-
-  /* Classic hides the brand on a small phone to make room; the nav row has room for the logo mark. */
-  :root[data-theme='openmarket'] .topbar-om .brand {
-    display: flex;
   }
 
   :root[data-theme='openmarket'] .topbar-om .topbar-nav .layout-name-btn,
@@ -680,7 +1200,12 @@
   :root[data-theme='openmarket'] .topbar-om .topbar-toolbar {
     height: 48px;
     gap: 3px;
-    padding: 0 12px 0 8px;
+    padding: 0 8px;
+  }
+
+  /* Room for the chart's interval and its caret beside the symbol. */
+  :root[data-theme='openmarket'] .topbar-om .topbar-pinned {
+    padding: 0 4px;
   }
 
   /* The reference's 200px floor does not fit a phone beside the pinned group: the part still scrolls inside the row. */
@@ -693,6 +1218,12 @@
     top: 106px;
   }
 
+  /* A phone has it in More. */
+  :root[data-theme='openmarket'] .topbar-om .topbar-pinned .chart-type-pop {
+    max-height: calc(100vh - 114px);
+    max-height: calc(100dvh - 114px);
+  }
+
   :root[data-theme='openmarket'] .topbar-om .topbar-scroll .layout-menu {
     margin-top: 34px;
   }
@@ -702,8 +1233,8 @@
     width: 84px;
   }
 
-  :root[data-theme='openmarket'] .topbar-om .topbar-scroll .field select {
-    width: 64px;
+  :root[data-theme='openmarket'] .topbar-om .topbar-symbol .symbol-search:not(.open) input {
+    width: 100%;
   }
 }
 
@@ -741,6 +1272,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* The divider sits under the button column, which is left of the rail's middle: the arrows take its right side. */
+:root[data-theme='openmarket'] .drawing-rail > .rail-divider {
+  align-self: flex-start;
+  margin-left: 5px;
 }
 
 :root[data-theme='openmarket'] .drawing-rail .rail-btn svg {
@@ -843,27 +1380,30 @@
 :root[data-theme='openmarket'] .sidebar .drawer-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   flex: none;
   box-sizing: border-box;
   min-height: 44px;
-  padding: 0 8px 0 14px;
+  padding: 0 4px 0 12px;
   border-bottom: 1px solid var(--border-2);
 }
 
-/* The section labels drop to a second line when a narrow panel has no room beside the title. */
+/* One row: the title gives way to the section buttons. The phone sheet below wraps instead. */
 :root[data-theme='openmarket'] .sidebar .drawer-head-main {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  column-gap: 4px;
+  /* 1px: eight 24px buttons, their gaps and this fill the 264px panel's header exactly. */
+  column-gap: 1px;
 }
 
 :root[data-theme='openmarket'] .sidebar .drawer-title {
-  flex: 1 1 64px;
+  flex: 1 1 0;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   /* The reference's 0.875rem of a 16px root; Vost's root is 14px, so the rem would come out too small. */
   font-size: 14px;
   font-weight: 600;
@@ -873,16 +1413,21 @@
 :root[data-theme='openmarket'] .sidebar .drawer-sections {
   display: inline-flex;
   flex: none;
-  gap: 0;
+  gap: 2px;
 }
 
 :root[data-theme='openmarket'] .sidebar .drawer-sections .rail-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 21px;
+  width: 24px;
   height: 28px;
   padding: 0;
+}
+
+:root[data-theme='openmarket'] .sidebar .drawer-sections .rail-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
 :root[data-theme='openmarket'] .sidebar .drawer-sections .rail-btn.active {
@@ -892,7 +1437,7 @@
 
 :root[data-theme='openmarket'] .sidebar .drawer-close {
   flex: none;
-  min-width: 44px;
+  min-width: 36px;
   min-height: 44px;
   border-radius: 4px;
 }
@@ -996,6 +1541,12 @@
   padding: 0;
 }
 
+/* The icon-only Indicators button keeps its 32px with the study count beside the icon. */
+:root[data-theme='openmarket'] .topbar-om .topbar-toolbar button.tb-opener-indicators.icon {
+  gap: 0;
+}
+
+:root[data-theme='openmarket'] .topbar-om .topbar-toolbar button.tb-opener-options:not(.icon),
 :root[data-theme='openmarket'] .topbar-om .topbar-toolbar button.tb-opener-objects:not(.icon) {
   width: auto;
   padding: 0 10px;
@@ -1023,9 +1574,50 @@
 }
 
 :root[data-theme='openmarket'] .topbar-om .topbar-pinned .tb-panels-menu {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 0 8px;
   width: 508px;
-  gap: 2px;
+  /* The bar ends above the menu's 88px top, so a short window scrolls the menu, not the page. */
+  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 96px);
   padding: 8px;
+}
+
+:root[data-theme='openmarket'] .tb-panels-col,
+:root[data-theme='openmarket'] .tb-panels-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+:root[data-theme='openmarket'] .tb-panels-col {
+  gap: 6px;
+}
+
+:root[data-theme='openmarket'] .tb-panels-group {
+  gap: 2px;
+}
+
+/* A label, not a row (still 1506: small upper-case muted text). */
+:root[data-theme='openmarket'] .tb-panels-heading {
+  padding: 8px 6px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+/* A phone: one column, under its 106px menu top. */
+@media (max-width: 600px) {
+  :root[data-theme='openmarket'] .topbar-om .topbar-pinned .tb-panels-menu {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+    max-height: calc(100vh - 114px);
+    max-height: calc(100dvh - 114px);
+  }
 }
 
 :root[data-theme='openmarket'] .topbar-om .topbar-pinned .tb-panels-menu button.tb-panels-row {
@@ -1063,6 +1655,11 @@
 
 /* Narrow: the overlay drawer starts under the two-row top area. */
 @media (max-width: 900px) {
+  /* A touch target; the desktop panel's is narrower so eight sections sit beside the title. */
+  :root[data-theme='openmarket'] .sidebar.drawer .drawer-close {
+    min-width: 44px;
+  }
+
   :root[data-theme='openmarket'] .sidebar.drawer {
     top: 84px;
   }
@@ -1083,16 +1680,29 @@
     border-top: 1px solid var(--border-2);
     border-radius: 12px 12px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
-    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.5);
+    box-shadow: var(--shadow-sheet);
   }
 
   :root[data-theme='openmarket'] .drawer-backdrop {
     top: 102px;
   }
 
+  :root[data-theme='openmarket'] .sidebar.drawer .drawer-head-main {
+    flex-wrap: wrap;
+  }
+
+  :root[data-theme='openmarket'] .sidebar.drawer .drawer-title {
+    flex-basis: 64px;
+  }
+
   :root[data-theme='openmarket'] .sidebar.drawer .drawer-sections .rail-btn {
-    width: 36px;
+    width: 34px;
     height: 36px;
+  }
+
+  :root[data-theme='openmarket'] .sidebar.drawer .drawer-sections .rail-btn svg {
+    width: 16px;
+    height: 16px;
   }
 }
 
@@ -1158,7 +1768,7 @@
 :root[data-theme='openmarket'] .app-footer .footer-community:hover,
 :root[data-theme='openmarket'] .app-footer a.help-link:hover {
   background: var(--hover);
-  color: #ffffff;
+  color: var(--ink-strong);
 }
 
 :root[data-theme='openmarket'] .app-footer a:focus-visible {
@@ -1188,7 +1798,7 @@
 
 :root[data-theme='openmarket'] .app-footer .chart-range-btn:hover:not(:disabled) {
   background: var(--hover);
-  color: #ffffff;
+  color: var(--ink-strong);
 }
 
 :root[data-theme='openmarket'] .app-footer .chart-range-btn.active {
@@ -1325,7 +1935,7 @@
   color: var(--text);
 }
 
-/* The theme's mono is wider than the system one: a five-digit price needs more than the Classic columns. */
+/* The theme's mono is wider than the system one: a five-digit price needs more than the columns of styles.css. */
 :root[data-theme='openmarket'] .wl-row {
   grid-template-columns: minmax(0, 1fr) 64px 50px 50px;
 }
@@ -1345,10 +1955,6 @@
 :root[data-theme='openmarket'] .form-field input:not([type]),
 :root[data-theme='openmarket'] .form-field input[type='text'],
 :root[data-theme='openmarket'] .form-field input[type='number'],
-:root[data-theme='openmarket'] .alerts-form select,
-:root[data-theme='openmarket'] .alerts-form input:not([type]),
-:root[data-theme='openmarket'] .alerts-form input[type='text'],
-:root[data-theme='openmarket'] .alerts-form input[type='number'],
 :root[data-theme='openmarket'] .pine-pane-head select,
 :root[data-theme='openmarket'] .pine-pane-head input:not([type]),
 :root[data-theme='openmarket'] .pine-pane-head input[type='text'],
@@ -1392,14 +1998,49 @@
   border-color: var(--focus);
 }
 
+/* date and time fields: a control like the others */
+:root[data-theme='openmarket'] input[type='date'],
+:root[data-theme='openmarket'] input[type='time'],
+:root[data-theme='openmarket'] input[type='datetime-local'] {
+  box-sizing: border-box;
+  padding: 0 8px;
+  font-family: var(--font-ui);
+  color: var(--text);
+}
+
+/* An empty field reads as a placeholder (React keeps the value attribute in step); typing shows the text in full. */
+:root[data-theme='openmarket'] input[type='date'][value='']:not(:focus),
+:root[data-theme='openmarket'] input[type='time'][value='']:not(:focus),
+:root[data-theme='openmarket'] input[type='datetime-local'][value='']:not(:focus) {
+  color: var(--muted);
+}
+
+/* The replay strip and the compact rows of Pine inputs outside a dialog keep the height of their neighbours. */
+:root[data-theme='openmarket'] input[type='date']:not(.replay-strip *, .pine-input *),
+:root[data-theme='openmarket'] input[type='time']:not(.replay-strip *, .pine-input *),
+:root[data-theme='openmarket'] input[type='datetime-local']:not(.replay-strip *, .pine-input *),
+:root[data-theme='openmarket'] input[type='date']:is(.modal .pine-input *),
+:root[data-theme='openmarket'] input[type='time']:is(.modal .pine-input *),
+:root[data-theme='openmarket'] input[type='datetime-local']:is(.modal .pine-input *) {
+  height: var(--control-h);
+}
+
+:root[data-theme='openmarket'] input[type='date']::-webkit-calendar-picker-indicator,
+:root[data-theme='openmarket'] input[type='time']::-webkit-calendar-picker-indicator,
+:root[data-theme='openmarket'] input[type='datetime-local']::-webkit-calendar-picker-indicator {
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+:root[data-theme='openmarket'] input[type='date']::-webkit-calendar-picker-indicator:hover,
+:root[data-theme='openmarket'] input[type='time']::-webkit-calendar-picker-indicator:hover,
+:root[data-theme='openmarket'] input[type='datetime-local']::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+
 :root[data-theme='openmarket'] input[type='range'] {
   background: transparent;
   accent-color: var(--primary-bg);
-}
-
-/* the "i" beside a script input was set in a serif */
-:root[data-theme='openmarket'] .pine-info {
-  font-family: var(--font-ui);
 }
 
 :root[data-theme='openmarket'] .sm-rules {
@@ -1417,7 +2058,7 @@
   cursor: pointer;
 }
 
-/* Pine editor: the washes CodeMirror's theme sets in Classic's blue, green and red (PineEditor.tsx). */
+/* Pine editor: these replace the blue, green and red washes CodeMirror's theme sets (PineEditor.tsx). */
 :root[data-theme='openmarket'] .pine-editor .cm-selectionBackground,
 :root[data-theme='openmarket'] .pine-editor .cm-tooltip-autocomplete ul li[aria-selected] {
   background: var(--active);

@@ -1,7 +1,9 @@
+import { labelChipFill } from '../../../lib/theme';
 import { HIT_TOLERANCE, distToSegment, extendSegment, measureSummary, type Pt } from '../../../lib/drawingGeometry';
 import { cssColor, type SettingField } from '../../../lib/drawingStyle';
 import { lineDistance } from '../../../lib/geometry/lines';
 import { fmtDurationBarCount, fmtElapsed, fmtPct } from '../../../lib/format';
+import { EVERYWHERE, lineTimeSpan } from '../viewWindow';
 import { applyDash, boolField, colorField, lineStyleField, numberField, opacityField, strokeColor, strokeWidth, widthField } from './fields';
 import type { DrawingTool, ToolView } from './types';
 
@@ -75,7 +77,7 @@ function drawStats(ctx: CanvasRenderingContext2D, lines: string[], b: Pt, view: 
   const ly = Math.max(2, Math.min(b.y - lh / 2, view.height - lh - 2));
   ctx.beginPath();
   ctx.roundRect(lx, ly, lw, lh, 4);
-  ctx.fillStyle = 'rgba(23,23,27,0.92)';
+  ctx.fillStyle = labelChipFill();
   ctx.fill();
   ctx.strokeStyle = color;
   ctx.lineWidth = 1;
@@ -92,6 +94,11 @@ export function lineTool(base: Pick<DrawingTool, 'id' | 'label' | 'group' | 'sec
     ...base,
     anchors: 2,
     settings: lineSettings(defaults, text),
+    timeSpan([a, b], style) {
+      // The stats box is clamped into the pane, so a line that shows one paints wherever its anchors are.
+      if (style.showPriceChange === true || style.showBars === true || style.showAngle === true || style.showDistance === true) return EVERYWHERE;
+      return lineTimeSpan(a.time, b.time, style.extendLeft === true, style.extendRight === true);
+    },
     axisLabels: (anchors, _style, selected) => (selected ? { price: anchors.map((a) => a.price), time: anchors.map((a) => a.time) } : {}),
     draw(ctx, pts, view, { selected }) {
       const [a, b] = pts;

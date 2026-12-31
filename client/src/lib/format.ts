@@ -23,6 +23,17 @@ export function fmtCompact(v: number | null | undefined): string {
   return v.toFixed(2);
 }
 
+/** A traded size in the base coin, short enough for a footprint cell: three figures, compact from a thousand. */
+export function formatVolume(v: number): string {
+  if (v === 0) return '0';
+  const abs = Math.abs(v);
+  if (abs >= 1e3) return fmtCompact(v);
+  if (abs >= 100) return v.toFixed(0);
+  if (abs >= 10) return v.toFixed(1);
+  if (abs >= 0.01) return v.toFixed(2);
+  return Number(v.toPrecision(2)).toString();
+}
+
 export function fmtPct(v: number | null | undefined, digits = 2): string {
   if (v == null || !Number.isFinite(v)) return '—';
   const sign = v > 0 ? '+' : '';
@@ -45,8 +56,8 @@ export function fmtNum(v: number | null | undefined, digits = 2): string {
 }
 
 /** Formats in the given IANA zone; undefined means the browser zone. */
-export function fmtTime(sec: number, opts: { dateOnly?: boolean; timeZone?: string } = {}): string {
-  return formatInZone(sec, opts.timeZone ?? browserTimeZone(), { dateOnly: opts.dateOnly });
+export function fmtTime(sec: number, opts: { dateOnly?: boolean; seconds?: boolean; timeZone?: string } = {}): string {
+  return formatInZone(sec, opts.timeZone ?? browserTimeZone(), { dateOnly: opts.dateOnly, seconds: opts.seconds });
 }
 
 export function fmtDurationBarCount(bars: number): string {

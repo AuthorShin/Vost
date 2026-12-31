@@ -1,10 +1,14 @@
-default: {"id":"classic","bg":"#09090b","accent":"#3b82f6","onAccent":"#fff","mono":"ui-monospace, \"SF Mono\", \"Cascadia Code\", Menlo, Consolas, monospace","body":"Inter, \"Segoe UI\", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif","bodyBg":"rgb(9, 9, 11)","interLoaded":false,"monoLoaded":false}
-openmarket: {"id":"openmarket","bg":"#0f0f0f","accent":"#e0e0e0","onAccent":"#0f0f0f","mono":"\"Vost Roboto Mono\", \"Roboto Mono\", ui-monospace, monospace","body":"\"Vost Inter\", Inter, sans-serif","bodyBg":"rgb(15, 15, 15)","interLoaded":true,"monoLoaded":true}
+default: {"id":"openmarket","mode":"dark","bg":"#0f0f0f","accent":"#e0e0e0","onAccent":"#0f0f0f","mono":"\"Vost Roboto Mono\", \"Roboto Mono\", ui-monospace, monospace","body":"\"Vost Inter\", Inter, sans-serif","bodyBg":"rgb(15, 15, 15)","interLoaded":true,"monoLoaded":true}
+light: {"id":"openmarket","mode":"light","bg":"#ffffff","accent":"#17181c","onAccent":"#ffffff","mono":"\"Vost Roboto Mono\", \"Roboto Mono\", ui-monospace, monospace","body":"\"Vost Inter\", Inter, sans-serif","bodyBg":"rgb(255, 255, 255)","interLoaded":true,"monoLoaded":true}
+light chart ground #ffffff
 openmarket chart ground #121214; legend {"title":"rgb(154, 154, 154)","value":"rgb(219, 219, 219)","family":"\"Vost Barlow Semi Condensed\", \"Barlow Semi Condensed\", sans-serif","loaded":true}
 pine editor font: "Vost Roboto Mono", "Roboto Mono", ui-monospace, monospace
 indicator legend value colour: rgb(219, 219, 219)
-prefs.v1 theme: openmarket
-after reload: {"id":"openmarket","bg":"#0f0f0f","accent":"#e0e0e0","onAccent":"#0f0f0f","mono":"\"Vost Roboto Mono\", \"Roboto Mono\", ui-monospace, monospace","body":"\"Vost Inter\", Inter, sans-serif","bodyBg":"rgb(15, 15, 15)","interLoaded":true,"monoLoaded":true}
+cream pine editor background: rgb(243, 238, 221)
+prefs.v1 mode: cream
+after reload: {"id":"openmarket","mode":"cream","bg":"#fdf6e3","accent":"#073642","onAccent":"#fdf6e3","mono":"\"Vost Roboto Mono\", \"Roboto Mono\", ui-monospace, monospace","body":"\"Vost Inter\", Inter, sans-serif","bodyBg":"rgb(253, 246, 227)","interLoaded":true,"monoLoaded":true}
+cream chart ground #fdf6e3
+back to dark: {"id":"openmarket","mode":"dark","bg":"#0f0f0f","accent":"#e0e0e0","onAccent":"#0f0f0f","mono":"\"Vost Roboto Mono\", \"Roboto Mono\", ui-monospace, monospace","body":"\"Vost Inter\", Inter, sans-serif","bodyBg":"rgb(15, 15, 15)","interLoaded":true,"monoLoaded":true}
 dialog background: rgb(31, 31, 31)
 dialog border: rgb(51, 51, 51)|rgb(51, 51, 51)|rgb(51, 51, 51)|rgb(51, 51, 51)
 dialog radius: 12px
@@ -18,7 +22,7 @@ global nav height: 54px (tokens.md 54px)
 global nav padding: 0px 16px (tokens.md 0px 16px)
 global nav gap: 10px (tokens.md 10px)
 chart toolbar height: 48px (tokens.md 48px)
-chart toolbar padding: 0px 12px 0px 8px (tokens.md 0px 12px 0px 8px)
+chart toolbar padding: 0px 8px (tokens.md 0px 8px)
 chart toolbar gap: 3px (tokens.md 3px)
 chart toolbar top (under the nav row): 54px (tokens.md 54px)
 logo mark height: 20px (tokens.md 20px)
@@ -33,7 +37,7 @@ nav right group is pushed right: 0px (tokens.md 0px)
 profile avatar width: 26px (tokens.md 26px)
 profile avatar height: 26px (tokens.md 26px)
 pinned right group gap: 4px (tokens.md 4px)
-pinned right group padding: 0px 8px (tokens.md 0px 8px)
+pinned right group padding: 0px 4px (tokens.md 0px 4px)
 Chart data height: 32px (tokens.md 32px)
 Pine Editor height: 32px (tokens.md 32px)
 Alerts height: 32px (tokens.md 32px)
@@ -41,19 +45,18 @@ Chart data radius: 8px (tokens.md 8px)
 chart-controls cluster gap: 2px (tokens.md 2px)
 Layout picker height: 28px (tokens.md 28px)
 Layout picker radius: 6px (tokens.md 6px)
-visual and tab order: Layout: Unnamed > Inbox > Menu > Type a symbol and press Enter to load > Chart data > Watchlist > Pine Editor > Alerts > Panels > More
+visual and tab order: Layout: Unnamed > Order ticket > Trade menu > Inbox > Menu > Type a symbol, a name or a prefixed symb > Chart data > Watchlist > Pine Editor > Alerts > Panels > More
 page width: scrollWidth 390, body 390, innerWidth 390
-profile menu holds: Settings, Import CSV
-More rows: Vost v0.24.0 | PROVIDER Binance Coinbase Kraken Bybit OKX Hyperliquid Perps Hyperliquid Spot Yahoo Finance Demo (offline) | REPLAY Replay
+profile menu holds: Settings, Import CSV, Mode, Color Theme
+More rows: Vost v0.30.0 | PROVIDER Binance Coinbase Kraken Bybit OKX MEXC Gate Binance Perps Bybit Perps OKX Perps Hyperliquid Perps Hyperliquid Spot Yahoo Finance China and Hong Kong Demo (offline) | CHART TYPE | REPLAY Replay
 active tab ink: rgb(255, 255, 255)
 active tab rule: rgb(242, 242, 242)
 number input focus border: rgb(140, 140, 140)
 number input radius: 6px
 number input height: 34
 checkbox accent: rgb(242, 242, 242)
-button hover border: rgb(61, 61, 61)
-button hover ink: rgb(255, 255, 255)
-button radius: 6px
+header button hover wash: rgba(219, 219, 219, 0.07)
+header button hover ink: rgb(255, 255, 255)
 menu background: rgb(24, 24, 24)
 menu border: rgb(51, 51, 51)|rgb(51, 51, 51)|rgb(51, 51, 51)|rgb(51, 51, 51)
 menu radius: 8px
@@ -62,6 +65,9 @@ menu item hover: rgba(219, 219, 219, 0.07)
 layout menu background: rgb(24, 24, 24)
 layout menu radius: 8px
 layout menu shadow: rgba(0, 0, 0, 0.4) 0px 4px 12px 0px
+button hover border: rgb(61, 61, 61)
+button hover ink: rgb(255, 255, 255)
+button radius: 6px
 drawing-tools trigger height (ref 32px): 32
 drawing-tools trigger padding (ref 0 10px): 0px 10px 0px 10px
 drawing-tools trigger radius (ref 8px): 8px
@@ -83,19 +89,30 @@ Layers button width (compact) (32px, tokens.md 32px): true
 Watchlist button height (32px, tokens.md 32px): true
 Watchlist button radius: 8px
 Watchlist button width (compact) (32px, tokens.md 32px): true
-Panels menu rows: Watchlist, Data and library, Indicators, Object tree
+Indicators opens the indicator browser, not the panel: 0
+Escape on the browser returns focus to Indicators: Indicators
+Panels menu rows: Watchlist, Options, Orderbook, Data and library, Assistant, Indicators, Object tree, Alerts
+Panels menu headings: Lists, Order flow, Stats, News & chat, Yours
+Panels heading case: uppercase
+Panels group "Lists" is named by its heading: 1
+Panels group "Order flow" is named by its heading: 1
+Panels group "Stats" is named by its heading: 1
+Panels group "News & chat" is named by its heading: 1
+Panels group "Yours" is named by its heading: 1
+Panels menu is one column: Assistant under Watchlist, left edge (17px, tokens.md 17px): true
 Panels menu width (capped to the viewport less 16px) (374px, tokens.md 374px): true
 Panels row height (32px, tokens.md 32px): true
 Panels row padding: 0px 6px 0px 6px
 Panels row radius: 6px
 Panels row font: 12.5px / 500
+Panels menu right edge 382 is within the viewport: true
+Panels menu open: no horizontal scroll (scrollWidth 390 <= 390): true
 Panels glyph width (24px, tokens.md 24px): true
 Panels glyph height (24px, tokens.md 24px): true
 Panels glyph radius: 6px
 Escape on the menu returns focus to Panels: Panels
-Indicators opener: drawer title: Indicators
-Indicators opener: focus on Close: Close sidebar
-Indicators: Escape returns focus to the opener: Indicators
+short window: the menu ends inside it (bottom 412 <= 420): true
+short window: the menu scrolls inside itself (437 > 304): true
 Object tree opener: drawer title: Object tree
 Object tree opener: focus on Close: Close sidebar
 Object tree: Escape returns focus to the opener: Layers: Object tree
@@ -169,7 +186,7 @@ no Help in the top area: 0
 no GitHub or connection light in the top area: 0
 no Range button under the chart: 0
 one Range button on the page: 1
-More rows hold no Range, Undo, GitHub or Help (Vost v0.24.0 | PROVIDER Binance Coinbase Kraken Bybit OKX Hyperliquid Perps Hyperliquid Spot Yahoo Finance Demo (offline) | REPLAY Replay): false
+More rows hold no Range, Undo, GitHub or Help (Vost v0.30.0 | PROVIDER Binance Coinbase Kraken Bybit OKX MEXC Gate Binance Perps Bybit Perps OKX Perps Hyperliquid Perps Hyperliquid Spot Yahoo Finance China and Hong Kong Demo (offline) | CHART TYPE | REPLAY Replay): false
 drawings saved after drawing a line: 1
 footer Undo takes the line away: 0
 footer Redo brings it back: 1
@@ -214,6 +231,4 @@ toast border (top): rgb(51, 51, 51)
 toast radius: 8px
 toast shadow: rgba(0, 0, 0, 0.4) 0px 4px 12px 0px
 metric tooltip: not reachable from the same page without a dedicated fixture, checked by the unit tests on the tokens
-back to classic: {"id":"classic","bg":"#09090b","accent":"#3b82f6","onAccent":"#fff","mono":"ui-monospace, \"SF Mono\", \"Cascadia Code\", Menlo, Consolas, monospace","body":"Inter, \"Segoe UI\", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif","bodyBg":"rgb(9, 9, 11)","interLoaded":true,"monoLoaded":true}
-classic chart ground #09090b
 requests outside the Vost server: 0

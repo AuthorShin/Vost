@@ -1,5 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_DOM_SETTINGS } from '../lib/domSettings';
+import { DEFAULT_FOOTPRINT_SETTINGS } from '../lib/footprintSettings';
+import { DEFAULT_TPO_SETTINGS } from '../lib/tpoSettings';
+import { DEFAULT_TAPE_SETTINGS } from '../lib/tapeSettings';
 import { afterEachCleanup, chartOf, markUsed, stubStorage, seedRaw, stored, storedRaw, track, snap } from './stateTestKit';
+
+// Compile the store's module graph once, outside any test's time limit: from cold that takes most of 5 s on a loaded machine.
+beforeAll(async () => {
+  await import('./store');
+}, 30_000);
 
 afterEach(afterEachCleanup);
 
@@ -166,6 +175,29 @@ describe('pine editor selection', () => {
     chartOf(useStore).getState().removeIndicator(a);
     expect(chartOf(useStore).getState().selectedPineId).toBeNull();
   });
+
+  it('removeIndicators removes only the given ids, in one update, and moves the Pine selection', async () => {
+    const { useStore } = await import('./store');
+    track(useStore);
+    const chart = chartOf(useStore);
+    const before = chart.getState().indicators.map((i) => i.id);
+    const sma = chart.getState().addIndicator('sma');
+    const a = chart.getState().addIndicator('pine');
+    const rsi = chart.getState().addIndicator('rsi');
+    const b = chart.getState().addIndicator('pine');
+    const c = chart.getState().addIndicator('pine');
+    useStore.getState().openPineEditor(a);
+    let updates = 0;
+    const off = chart.subscribe((s, p) => {
+      if (s.indicators !== p.indicators) updates++;
+    });
+    chart.getState().removeIndicators([a, rsi, b]);
+    off();
+    expect(updates).toBe(1);
+    expect(chart.getState().indicators.map((i) => i.id)).toEqual([...before, sma, c]);
+    expect(chart.getState().selectedPineId).toBe(c);
+    expect(Object.keys(chart.getState().pineRuns)).not.toContain(a);
+  });
 });
 
 describe('pane size prefs', () => {
@@ -249,6 +281,82 @@ describe('pane size prefs', () => {
     expect(useStore.getState().sidePanelCollapsed).toBe(false);
   });
 
+  it('loads the options section', async () => {
+    seedRaw('prefs.v1', JSON.stringify({ ...base, sidePanel: 'options' }));
+    const useStore = await fresh();
+    useStore.getState().init();
+    expect(useStore.getState().sidePanel).toBe('options');
+    useStore.getState().setSidePanel('data');
+    useStore.getState().setSidePanel('options');
+    expect(useStore.getState().sidePanel).toBe('options');
+  });
+
+  it('loads the orderbook section', async () => {
+    seedRaw('prefs.v1', JSON.stringify({ ...base, sidePanel: 'orderbook' }));
+    const useStore = await fresh();
+    useStore.getState().init();
+    expect(useStore.getState().sidePanel).toBe('orderbook');
+    useStore.getState().setSidePanel('data');
+    useStore.getState().setSidePanel('orderbook');
+    expect(useStore.getState().sidePanel).toBe('orderbook');
+  });
+
+  it('loads the alerts section', async () => {
+    seedRaw('prefs.v1', JSON.stringify({ ...base, sidePanel: 'alerts' }));
+    const useStore = await fresh();
+    useStore.getState().init();
+    expect(useStore.getState().sidePanel).toBe('alerts');
+    useStore.getState().setSidePanel('data');
+    useStore.getState().setSidePanel('alerts');
+    expect(useStore.getState().sidePanel).toBe('alerts');
+  });
+
+  it('saves the DOM settings and grouping for a fresh store to read, and resets the settings', async () => {
+    seedRaw('prefs.v1', JSON.stringify(base));
+    const first = await fresh();
+    first.getState().init();
+    first.getState().setDomSettings({ svp: false, theme: 'storm' });
+    first.getState().setDomGrouping('binance:BTCUSDT', 25);
+    first.getState().flushPersist();
+    const second = await fresh();
+    second.getState().init();
+    expect(second.getState().domSettings).toMatchObject({ svp: false, delta: true, theme: 'storm' });
+    expect(second.getState().domGrouping).toEqual({ 'binance:BTCUSDT': 25 });
+    second.getState().resetDomSettings();
+    expect(second.getState().domSettings).toMatchObject({ svp: true, theme: 'candles' });
+    expect(second.getState().domGrouping).toEqual({ 'binance:BTCUSDT': 25 });
+  });
+
+  it('drops bad stored DOM settings and groupings', async () => {
+    seedRaw('prefs.v1', JSON.stringify({ ...base, domSettings: { ps: 'x', theme: 'neon' }, domGrouping: { 'binance:BTCUSDT': 7 } }));
+    const useStore = await fresh();
+    useStore.getState().init();
+    expect(useStore.getState().domSettings).toMatchObject({ ps: true, theme: 'candles' });
+    expect(useStore.getState().domGrouping).toEqual({});
+  });
+
+  it('saves the Tape settings for a fresh store to read, and resets them', async () => {
+    seedRaw('prefs.v1', JSON.stringify(base));
+    const first = await fresh();
+    first.getState().init();
+    expect(first.getState().tapeSettings).toEqual(DEFAULT_TAPE_SETTINGS);
+    first.getState().setTapeSettings({ speed: 'fast', style: 'comet', size: 9, minSize: 0.5, labels: false, bidAsk: false, autoOpenDom: false, microstructure: true, microSpacing: 200 });
+    first.getState().flushPersist();
+    const second = await fresh();
+    second.getState().init();
+    expect(second.getState().tapeSettings).toEqual({ speed: 'fast', style: 'comet', size: 3, minSize: 0.5, showCandles: true, labels: false, bidAsk: false, edgeStrip: true, depthCurves: true, slivers: true, autoOpenDom: false, microstructure: true, microSpacing: 200 });
+    second.getState().resetTapeSettings();
+    second.getState().flushPersist();
+    expect(stored('prefs.v1').tapeSettings).toEqual(DEFAULT_TAPE_SETTINGS);
+  });
+
+  it('drops bad stored Tape settings', async () => {
+    seedRaw('prefs.v1', JSON.stringify({ ...base, tapeSettings: { speed: 'warp', style: 7, size: 'big', minSize: -1, showCandles: 'no', labels: false, bidAsk: 'yes', edgeStrip: 0, depthCurves: null, slivers: false, autoOpenDom: 1, microstructure: 'on', microSpacing: 'wide' } }));
+    const useStore = await fresh();
+    useStore.getState().init();
+    expect(useStore.getState().tapeSettings).toEqual({ ...DEFAULT_TAPE_SETTINGS, labels: false, slivers: false });
+  });
+
   it('loads the object tree section', async () => {
     seedRaw('prefs.v1', JSON.stringify({ ...base, sidePanel: 'objects' }));
     const useStore = await fresh();
@@ -326,6 +434,86 @@ describe('init with saved prefs', () => {
   });
 });
 
+describe('indicator templates', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    stubStorage();
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
+  });
+
+  async function open() {
+    vi.resetModules();
+    const { useStore } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    return useStore;
+  }
+
+  it('loads prefs saved before templates with none, and the defaults as they were', async () => {
+    const indicatorDefaults = { ema: { params: { length: 55 }, showOn: ['1d'] } };
+    seedRaw('prefs.v1', JSON.stringify({ providerId: 'demo', symbol: 'DEMO', timeframe: '1d', indicatorDefaults }));
+    const useStore = await open();
+    expect(useStore.getState().indicatorTemplates).toEqual({});
+    expect(useStore.getState().indicatorDefaults).toEqual(indicatorDefaults);
+  });
+
+  it('saves, overwrites by name and deletes, and a reload keeps them', async () => {
+    seedRaw('prefs.v1', JSON.stringify({ providerId: 'demo', symbol: 'DEMO', timeframe: '1d' }));
+    const first = await open();
+    const t = (name: string, length: number) => ({ name, params: { length } });
+    first.getState().saveIndicatorTemplate('ema', t('Fast', 9));
+    first.getState().saveIndicatorTemplate('ema', t('Slow', 200));
+    first.getState().saveIndicatorTemplate('ema', t('Fast', 12));
+    first.getState().saveIndicatorTemplate('ghost', t('No', 1));
+    first.getState().saveIndicatorTemplate('sma', t('Gone', 1));
+    first.getState().deleteIndicatorTemplate('sma', 'Gone');
+    const expected = { ema: [t('Fast', 12), t('Slow', 200)] };
+    expect(first.getState().indicatorTemplates).toEqual(expected);
+    first.getState().flushPersist();
+    const second = await open();
+    expect(second.getState().indicatorTemplates).toEqual(expected);
+    second.getState().deleteIndicatorTemplate('ema', 'Slow');
+    second.getState().flushPersist();
+    expect((await open()).getState().indicatorTemplates).toEqual({ ema: [t('Fast', 12)] });
+  });
+});
+
+describe('interval favourites', () => {
+  async function fresh(saved?: unknown) {
+    vi.resetModules();
+    stubStorage();
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
+    if (saved !== undefined) {
+      seedRaw('prefs.v1', JSON.stringify({ providerId: 'binance', symbol: 'BTCUSDT', timeframe: '1h', bars: 100, intervalFavorites: saved }));
+    }
+    const { useStore } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    return useStore;
+  }
+
+  it('default to 1m and 1h', async () => {
+    expect((await fresh()).getState().intervalFavorites).toEqual(['1m', '1h']);
+  });
+
+  it('are restored sanitized, an emptied list staying empty', async () => {
+    expect((await fresh(['4h', '4h', 'x', '1d'])).getState().intervalFavorites).toEqual(['4h', '1d']);
+    expect((await fresh([])).getState().intervalFavorites).toEqual([]);
+  });
+
+  it('toggle on and off, at most 8, and save to prefs.v1', async () => {
+    const useStore = await fresh();
+    const toggle = useStore.getState().toggleIntervalFavorite;
+    toggle('2h');
+    toggle('1m');
+    useStore.getState().flushPersist();
+    expect(stored('prefs.v1').intervalFavorites).toEqual(['1h', '2h']);
+    for (const iv of ['2m', '3m', '4m', '5m', '6m', '7m', '8m'] as const) toggle(iv);
+    expect(useStore.getState().intervalFavorites).toHaveLength(8);
+    expect(useStore.getState().intervalFavorites).not.toContain('8m');
+  });
+});
+
 describe('barCountdown setting', () => {
   async function fresh(saved?: unknown) {
     vi.resetModules();
@@ -340,10 +528,16 @@ describe('barCountdown setting', () => {
     return useStore;
   }
 
-  it('defaults to on; false loads off; invalid values load on', async () => {
-    expect((await fresh()).getState().barCountdown).toBe(true);
-    expect((await fresh(false)).getState().barCountdown).toBe(false);
-    for (const bad of ['x', 1, null]) expect((await fresh(bad)).getState().barCountdown).toBe(true);
+  // One case per test: each fresh() loads the whole store module graph anew, and several in one test outlast the
+  // timeout on a loaded machine.
+  it.each([
+    [undefined, true],
+    [false, false],
+    ['x', true],
+    [1, true],
+    [null, true],
+  ])('loads a saved value of %j as %j', async (saved, want) => {
+    expect((await fresh(saved)).getState().barCountdown).toBe(want);
   });
 
   it('setBarCountdown saves to prefs.v1', async () => {
@@ -354,53 +548,112 @@ describe('barCountdown setting', () => {
   });
 });
 
-describe('theme setting', () => {
-  async function fresh(saved?: unknown) {
+describe('chart palette setting', () => {
+  async function fresh(saved: Record<string, unknown> = {}) {
     vi.resetModules();
     stubStorage();
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
-    if (saved !== undefined) {
-      seedRaw('prefs.v1', JSON.stringify({ providerId: 'binance', symbol: 'BTCUSDT', timeframe: '1h', bars: 100, theme: saved }));
-    }
-    const { useStore } = await import('./store');
-    track(useStore);
-    useStore.getState().init();
-    return useStore;
-  }
-
-  it('defaults to classic; a known id loads; an unknown value loads classic', async () => {
-    expect((await fresh()).getState().theme).toBe('classic');
-    expect((await fresh('classic')).getState().theme).toBe('classic');
-    for (const bad of ['nope', 1, null, '__proto__']) expect((await fresh(bad)).getState().theme).toBe('classic');
-  });
-
-  it('setTheme saves to prefs.v1, applies it, and an unknown id saves classic', async () => {
-    const useStore = await fresh();
-    const { registerTheme, getTheme, theme, setTheme: activate } = await import('../lib/theme');
-    registerTheme('fixture', { ...theme } as never);
-    useStore.getState().setTheme('fixture');
-    useStore.getState().flushPersist();
-    expect(stored('prefs.v1').theme).toBe('fixture');
-    expect(getTheme()).toBe('fixture');
-    useStore.getState().setTheme('nope');
-    useStore.getState().flushPersist();
-    expect(stored('prefs.v1').theme).toBe('classic');
-    activate('classic');
-  });
-
-  it('applyStoredTheme applies the saved id before the page mounts', async () => {
-    vi.resetModules();
-    stubStorage();
-    seedRaw('prefs.v1', JSON.stringify({ providerId: 'binance', symbol: 'BTCUSDT', timeframe: '1h', bars: 100, theme: 'fixture' }));
+    seedRaw('prefs.v1', JSON.stringify({ providerId: 'binance', symbol: 'BTCUSDT', timeframe: '1h', bars: 100, ...saved }));
     const attrs = new Map<string, string>();
     vi.stubGlobal('document', { documentElement: { setAttribute: (k: string, v: string) => attrs.set(k, v) } });
     const lib = await import('../lib/theme');
-    lib.registerTheme('fixture', { ...lib.theme } as never);
-    const { applyStoredTheme } = await import('./store');
+    const { useStore, applyStoredTheme } = await import('./store');
+    track(useStore);
+    return { useStore, applyStoredTheme, lib, attrs };
+  }
+
+  it('applies the saved palette before the store starts, and keeps it', async () => {
+    const { useStore, applyStoredTheme, lib, attrs } = await fresh({ palette: 'quartz' });
     applyStoredTheme();
-    expect(lib.getTheme()).toBe('fixture');
-    expect(attrs.get('data-theme')).toBe('fixture');
-    lib.setTheme('classic');
+    expect(lib.getPalette()).toBe('quartz');
+    expect(attrs.get('data-palette')).toBe('quartz');
+    useStore.getState().init();
+    expect(useStore.getState().palette).toBe('quartz');
+  });
+
+  it.each([
+    ['nothing', {}],
+    ['an unknown palette', { palette: 'sepia' }],
+    ['a palette that is no string', { palette: 1 }],
+  ])('loads Terracotta for %s', async (_label, saved) => {
+    const { useStore, applyStoredTheme, lib } = await fresh(saved);
+    applyStoredTheme();
+    useStore.getState().init();
+    expect(useStore.getState().palette).toBe('terracotta');
+    expect(lib.getPalette()).toBe('terracotta');
+  });
+
+  it('setPalette applies at once and saves it; an unknown id saves the default', async () => {
+    const { useStore, applyStoredTheme, lib } = await fresh();
+    applyStoredTheme();
+    useStore.getState().init();
+    useStore.getState().setPalette('volt');
+    expect(lib.getPalette()).toBe('volt');
+    useStore.getState().flushPersist();
+    expect(JSON.parse(storedRaw('prefs.v1')!).palette).toBe('volt');
+    useStore.getState().setPalette('sepia');
+    expect(lib.getPalette()).toBe('terracotta');
+    useStore.getState().flushPersist();
+    expect(JSON.parse(storedRaw('prefs.v1')!).palette).toBe('terracotta');
+  });
+});
+
+describe('colour mode setting', () => {
+  async function fresh(saved: Record<string, unknown> = {}) {
+    vi.resetModules();
+    stubStorage();
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
+    seedRaw('prefs.v1', JSON.stringify({ providerId: 'binance', symbol: 'BTCUSDT', timeframe: '1h', bars: 100, ...saved }));
+    const attrs = new Map<string, string>();
+    vi.stubGlobal('document', { documentElement: { setAttribute: (k: string, v: string) => attrs.set(k, v) } });
+    const lib = await import('../lib/theme');
+    const { useStore, applyStoredTheme } = await import('./store');
+    track(useStore);
+    return { useStore, applyStoredTheme, lib, attrs };
+  }
+
+  // One test per saved value: each re-imports the whole store, which a loaded machine cannot do many times in one time limit.
+  it.each([
+    ['nothing', {}],
+    ['a stored Classic', { theme: 'classic' }],
+    ['a stored OpenMarket', { theme: 'openmarket' }],
+    ['an unknown mode', { mode: 'sepia' }],
+    ['a mode that is no string', { mode: 1 }],
+    ['a null mode', { mode: null }],
+    ['a prototype name', { mode: '__proto__' }],
+  ])('loads the OpenMarket look in Dark for %s', async (_label, saved) => {
+    const { useStore, applyStoredTheme, lib, attrs } = await fresh(saved);
+    applyStoredTheme();
+    useStore.getState().init();
+    expect(useStore.getState().mode).toBe('dark');
+    expect(lib.theme.bg).toBe(lib.modeColors('dark').bg);
+    expect(lib.appearanceKey()).toBe('dark:terracotta');
+    expect(attrs.get('data-mode')).toBe('dark');
+  });
+
+  it('setMode applies the mode and saves it; an unknown id saves dark', async () => {
+    const { useStore, applyStoredTheme, lib, attrs } = await fresh();
+    applyStoredTheme();
+    useStore.getState().init();
+    useStore.getState().setMode('cream');
+    useStore.getState().flushPersist();
+    expect(stored('prefs.v1')).toMatchObject({ mode: 'cream' });
+    expect(useStore.getState().mode).toBe('cream');
+    expect(attrs.get('data-mode')).toBe('cream');
+    expect(lib.theme.bg).toBe(lib.modeColors('cream').bg);
+    useStore.getState().setMode('nope');
+    useStore.getState().flushPersist();
+    expect(stored('prefs.v1').mode).toBe('dark');
+    expect(attrs.get('data-mode')).toBe('dark');
+  });
+
+  it('applyStoredTheme applies the saved mode before the page mounts, and it loads into the store', async () => {
+    const { useStore, applyStoredTheme, lib, attrs } = await fresh({ mode: 'light' });
+    applyStoredTheme();
+    expect(lib.getMode()).toBe('light');
+    expect(attrs.get('data-mode')).toBe('light');
+    useStore.getState().init();
+    expect(useStore.getState().mode).toBe('light');
   });
 });
 
@@ -418,10 +671,16 @@ describe('highLowLabels setting', () => {
     return useStore;
   }
 
-  it('defaults to on; false loads off; invalid values load on', async () => {
-    expect((await fresh()).getState().highLowLabels).toBe(true);
-    expect((await fresh(false)).getState().highLowLabels).toBe(false);
-    for (const bad of ['x', 1, null]) expect((await fresh(bad)).getState().highLowLabels).toBe(true);
+  // One case per test: each fresh() loads the whole store module graph anew, and several in one test outlast the
+  // timeout on a loaded machine.
+  it.each([
+    [undefined, true],
+    [false, false],
+    ['x', true],
+    [1, true],
+    [null, true],
+  ])('loads a saved value of %j as %j', async (saved, want) => {
+    expect((await fresh(saved)).getState().highLowLabels).toBe(want);
   });
 
   it('setHighLowLabels saves to prefs.v1', async () => {
@@ -446,10 +705,17 @@ describe('historyLoading setting', () => {
     return useStore;
   }
 
-  it('defaults to scroll; a missing or bad saved value reads as scroll', async () => {
-    expect((await fresh()).getState().historyLoading).toBe('scroll');
-    for (const bad of ['everything', 1, null, true]) expect((await fresh(bad)).getState().historyLoading).toBe('scroll');
-    expect((await fresh('all')).getState().historyLoading).toBe('all');
+  // One case per test: each fresh() loads the whole store module graph anew, and several in one test outlast the
+  // timeout on a loaded machine.
+  it.each([
+    [undefined, 'scroll'],
+    ['everything', 'scroll'],
+    [1, 'scroll'],
+    [null, 'scroll'],
+    [true, 'scroll'],
+    ['all', 'all'],
+  ])('loads a saved value of %j as %j', async (saved, want) => {
+    expect((await fresh(saved)).getState().historyLoading).toBe(want);
   });
 
   it('round-trips through prefs.v1, and the chart env follows setHistoryLoading', async () => {
@@ -491,11 +757,18 @@ describe('jobPlace setting', () => {
     return useStore;
   }
 
-  it('defaults to browser; a missing or bad saved value reads as browser', async () => {
-    expect((await fresh()).getState().jobPlace).toBe('browser');
-    for (const bad of ['x', 1, null, true]) expect((await fresh(bad)).getState().jobPlace).toBe('browser');
-    expect((await fresh('server')).getState().jobPlace).toBe('server');
-    expect((await fresh('auto')).getState().jobPlace).toBe('auto');
+  // One case per test: each fresh() loads the whole store module graph anew, and several in one test outlast the
+  // timeout on a loaded machine.
+  it.each([
+    [undefined, 'browser'],
+    ['x', 'browser'],
+    [1, 'browser'],
+    [null, 'browser'],
+    [true, 'browser'],
+    ['server', 'server'],
+    ['auto', 'auto'],
+  ])('loads a saved value of %j as %j', async (saved, want) => {
+    expect((await fresh(saved)).getState().jobPlace).toBe(want);
   });
 
   it('saves auto, reads it back after a reload, and reads an unknown value as browser', async () => {
@@ -533,10 +806,17 @@ describe('pineHigherBars setting', () => {
     return useStore;
   }
 
-  it('defaults to forming; a missing or bad saved value reads as forming', async () => {
-    expect((await fresh()).getState().pineHigherBars).toBe('forming');
-    for (const bad of ['x', 1, null, true]) expect((await fresh(bad)).getState().pineHigherBars).toBe('forming');
-    expect((await fresh('finished')).getState().pineHigherBars).toBe('finished');
+  // One case per test: each fresh() loads the whole store module graph anew, and several in one test outlast the
+  // timeout on a loaded machine.
+  it.each([
+    [undefined, 'forming'],
+    ['x', 'forming'],
+    [1, 'forming'],
+    [null, 'forming'],
+    [true, 'forming'],
+    ['finished', 'finished'],
+  ])('loads a saved value of %j as %j', async (saved, want) => {
+    expect((await fresh(saved)).getState().pineHigherBars).toBe(want);
   });
 
   it('persists, and a change re-runs Pine once on each chart; the same value does nothing', async () => {
@@ -685,19 +965,31 @@ describe('chart registry and flat prefs', () => {
     timeZone: 'Asia/Tehran',
     btRange: { from: 100, to: 200 },
     priceScaleMode: 'log',
+    chartType: 'hlc-area',
     sidebarWidth: 333,
     pineWidth: 444,
     dockHeight: 255,
+    dockShownTabs: ['funding-history'],
     sidePanel: 'data',
     sidePanelCollapsed: true,
     drawingMagnet: true,
     drawingMagnetStrength: 'strong',
     drawingsLocked: true,
     drawingStayMode: true,
+    drawingDrawByHolding: false,
+    drawingToolbarAfter: false,
+    drawingNewScope: 'layout',
     drawingsHidden: true,
     drawingDefaults: { trendLine: { width: 3 } },
-    indicatorDefaults: { ema: { params: { length: 55 }, hideOn: ['minutes'] } },
+    drawingRecentColors: ['#112233', 'green'],
+    indicatorDefaults: { ema: { params: { length: 55 }, showOn: ['1d'] } },
+    indicatorTemplates: { ema: [{ name: 'Swing', params: { length: 21 } }] },
     drawingFavorites: ['ray', 'eraser'],
+    intervalFavorites: ['5m', '1d'],
+    indicatorFavorites: ['rsi'],
+    domSettings: { ...DEFAULT_DOM_SETTINGS, svp: false, theme: 'ocean' },
+    tapeSettings: { ...DEFAULT_TAPE_SETTINGS, style: 'sphere', size: 2 },
+    domGrouping: { 'binance:BTCUSDT': 10 },
     drawingLastTool: { lines: 'ray', cursors: 'cursor.dot' },
     glyphArmed: { emoji: '1f600' },
     glyphRecent: { emoji: ['1f600'] },
@@ -706,7 +998,8 @@ describe('chart registry and flat prefs', () => {
     buildTimeframes: true,
     historyLoading: 'all',
     barCountdown: false,
-    theme: 'classic',
+    mode: 'cream',
+    palette: 'seoul',
     highLowLabels: false,
     pineHigherBars: 'finished',
     jobPlace: 'server',
@@ -732,9 +1025,11 @@ describe('chart registry and flat prefs', () => {
     expect(c.showTrades).toBe(false);
     expect(c.btRange).toEqual({ from: 100, to: 200 });
     expect(c.priceScaleMode).toBe('log');
+    expect(c.chartType).toBe('hlc-area');
     expect(app.timeZone).toBe('Asia/Tehran');
     expect([app.sidebarWidth, app.pineWidth, app.dockHeight]).toEqual([333, 444, 255]);
     expect([app.drawingMagnetStrength, app.drawingsLocked, app.drawingStayMode]).toEqual(['strong', true, true]);
+    expect([app.drawingDrawByHolding, app.drawingToolbarAfter, app.drawingNewScope]).toEqual([false, false, 'layout']);
     expect([app.sidePanel, app.sidePanelCollapsed, app.drawingMagnet, app.drawingsHidden, app.buildTimeframes]).toEqual(['data', true, true, true, true]);
   });
 
@@ -747,6 +1042,88 @@ describe('chart registry and flat prefs', () => {
       useStore.getState().init();
       expect(getActiveChart().getState().priceScaleMode).toBe('linear');
     }
+  });
+
+  it('loads a missing or bad saved chart type as Candle', async () => {
+    for (const bad of [undefined, 'renko', 7]) {
+      vi.resetModules();
+      seedRaw('prefs.v1', JSON.stringify({ ...seed(), chartType: bad }));
+      const { useStore, getActiveChart } = await import('./store');
+      track(useStore);
+      useStore.getState().init();
+      expect(getActiveChart().getState().chartType).toBe('candle');
+    }
+  });
+
+  it('saves Time Price Opportunity with the chart and its layout, and restores it', async () => {
+    seedRaw('prefs.v1', JSON.stringify({ ...seed(), chartType: 'tpo' }));
+    const { useStore, getActiveChart, layoutSnapshot } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    expect(getActiveChart().getState().chartType).toBe('tpo');
+    expect(layoutSnapshot(useStore.getState()).charts[0]).toMatchObject({ chartType: 'tpo' });
+  });
+
+  it('saves the footprint settings, restores them, and writes them only when not the defaults', async () => {
+    seedRaw('prefs.v1', JSON.stringify(seed()));
+    const { useStore, getActiveChart, layoutSnapshot } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    // Nothing saved yet: the defaults, which the layout leaves out, so one saved without them compares equal.
+    expect(getActiveChart().getState().footprintSettings).toEqual(DEFAULT_FOOTPRINT_SETTINGS);
+    expect(layoutSnapshot(useStore.getState()).charts[0]).not.toHaveProperty('footprintSettings');
+
+    getActiveChart().getState().setFootprintSettings({ display: 'delta', stats: ['cumDelta', 'delta'] });
+    const saved = { ...DEFAULT_FOOTPRINT_SETTINGS, display: 'delta', stats: ['delta', 'cumDelta'] };
+    expect(layoutSnapshot(useStore.getState()).charts[0].footprintSettings).toEqual(saved);
+    await vi.waitFor(() => expect(JSON.parse(storedRaw('prefs.v1')!).footprintSettings).toEqual(saved), { timeout: 3000 });
+
+    getActiveChart().getState().setFootprintSettings(DEFAULT_FOOTPRINT_SETTINGS);
+    expect(layoutSnapshot(useStore.getState()).charts[0]).not.toHaveProperty('footprintSettings');
+    await vi.waitFor(() => expect(JSON.parse(storedRaw('prefs.v1')!)).not.toHaveProperty('footprintSettings'), { timeout: 3000 });
+  });
+
+  it('loads saved footprint settings, each bad field as its default', async () => {
+    seedRaw('prefs.v1', JSON.stringify({ ...seed(), footprintSettings: { unit: 'usd', display: 'pie', rowTicks: '5', candle: 'none' } }));
+    const { useStore, getActiveChart } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    expect(getActiveChart().getState().footprintSettings).toEqual({ ...DEFAULT_FOOTPRINT_SETTINGS, unit: 'usd', candle: 'none' });
+  });
+
+  it('saves the TPO settings, restores them, and writes them only when not the defaults', async () => {
+    seedRaw('prefs.v1', JSON.stringify(seed()));
+    const { useStore, getActiveChart, layoutSnapshot } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    // A save made before there were settings loads the defaults.
+    expect(getActiveChart().getState().tpoSettings).toEqual(DEFAULT_TPO_SETTINGS);
+    expect(layoutSnapshot(useStore.getState()).charts[0]).not.toHaveProperty('tpoSettings');
+
+    getActiveChart().getState().setTpoSettings({ session: 'weekly', blockMinutes: 60, profileLength: -1 });
+    const saved = { ...DEFAULT_TPO_SETTINGS, session: 'weekly', blockMinutes: 60 };
+    expect(layoutSnapshot(useStore.getState()).charts[0].tpoSettings).toEqual(saved);
+    await vi.waitFor(() => expect(JSON.parse(storedRaw('prefs.v1')!).tpoSettings).toEqual(saved), { timeout: 3000 });
+
+    getActiveChart().getState().setTpoSettings(DEFAULT_TPO_SETTINGS);
+    expect(layoutSnapshot(useStore.getState()).charts[0]).not.toHaveProperty('tpoSettings');
+    await vi.waitFor(() => expect(JSON.parse(storedRaw('prefs.v1')!)).not.toHaveProperty('tpoSettings'), { timeout: 3000 });
+  });
+
+  it('loads saved TPO settings, each bad field as its default', async () => {
+    seedRaw('prefs.v1', JSON.stringify({ ...seed(), tpoSettings: { session: 'monthly', blockMinutes: 7, startMinutes: 570 } }));
+    const { useStore, getActiveChart } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    expect(getActiveChart().getState().tpoSettings).toEqual({ ...DEFAULT_TPO_SETTINGS, session: 'monthly', startMinutes: 570 });
+  });
+
+  it('restores a saved Volume Footprint chart type', async () => {
+    seedRaw('prefs.v1', JSON.stringify({ ...seed(), chartType: 'volume-footprint' }));
+    const { useStore, getActiveChart } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    expect(getActiveChart().getState().chartType).toBe('volume-footprint');
   });
 
   it('keeps the Pine text inputs of the backtest settings, and old settings without them load as before', async () => {
@@ -804,6 +1181,36 @@ describe('chart registry and flat prefs', () => {
     useStore.getState().init();
     app = useStore.getState();
     expect([app.drawingFavorites, app.drawingLastTool, app.cursorKind, app.favoritesBarPos]).toEqual([[], {}, 'cross', { x: 56, y: 12 }]);
+  });
+
+  it('reads the indicator favorites with sanitising, and old prefs without them load none', async () => {
+    const { useStore } = await import('./store');
+    track(useStore);
+    seedRaw('prefs.v1', JSON.stringify({ ...seed(), indicatorFavorites: ['rsi', 'nope', 'rsi', 7, 'tv:PUB;abc'] }));
+    useStore.getState().init();
+    expect(useStore.getState().indicatorFavorites).toEqual(['rsi', 'tv:PUB;abc']);
+    const old: Record<string, unknown> = seed();
+    delete old.indicatorFavorites;
+    seedRaw('prefs.v1', JSON.stringify(old));
+    useStore.getState().init();
+    expect(useStore.getState().indicatorFavorites).toEqual([]);
+  });
+
+  it('toggles an indicator favorite on and off and writes it to prefs.v1', async () => {
+    const { useStore } = await import('./store');
+    track(useStore);
+    seedRaw('prefs.v1', JSON.stringify({ ...seed(), indicatorFavorites: [] }));
+    useStore.getState().init();
+    const toggle = useStore.getState().toggleIndicatorFavorite;
+    toggle('vwap');
+    toggle('rsi');
+    toggle('bogus');
+    useStore.getState().flushPersist();
+    expect(stored('prefs.v1').indicatorFavorites).toEqual(['vwap', 'rsi']);
+    toggle('vwap');
+    useStore.getState().flushPersist();
+    expect(useStore.getState().indicatorFavorites).toEqual(['rsi']);
+    expect(stored('prefs.v1').indicatorFavorites).toEqual(['rsi']);
   });
 
   it('reads the glyph picks with sanitising: unknown tools and bad ids dropped, recents capped at 16', async () => {
@@ -874,6 +1281,7 @@ describe('chart registry and flat prefs', () => {
     expect(Object.keys(saved).sort()).toEqual(Object.keys(prefs).sort());
     expect(saved.bars).toBe(77);
     expect(saved.dockHeight).toBe(260);
+    expect(saved.dockShownTabs).toEqual(['funding-history']);
     // an older build, compare.ts and the e2e seeds read these straight off the top level
     expect(saved.indicators).toEqual(prefs.indicators);
     expect(saved.providerId).toBe('kraken');
@@ -944,6 +1352,9 @@ describe('chart registry and flat prefs', () => {
     useStore.getState().addSymbolToWatchlist({ symbol: 'ZZZ', label: 'ZZZ' });
     const items = useStore.getState().watchlists.lists.flatMap((l) => l.sections.flatMap((s) => s.items));
     expect(items.find((i) => i.symbol === 'ZZZ')?.providerId).toBe('kraken');
+    useStore.getState().addSymbolToWatchlist({ symbol: 'SAP.DE', label: 'SAP SE' }, 'yahoo');
+    const after = useStore.getState().watchlists.lists.flatMap((l) => l.sections.flatMap((s) => s.items));
+    expect(after.find((i) => i.symbol === 'SAP.DE')?.providerId).toBe('yahoo');
     const bybit = getProvider('bybit');
     bybit.listSymbols = async () => [{ symbol: 'QQQ', label: 'QQQ' }];
     await useStore.getState().loadSymbolCatalog('bybit');
@@ -1065,5 +1476,105 @@ describe('watchlists changed elsewhere', () => {
     expect(names()).toEqual(['My edit']);
     await vi.waitFor(() => expect((server.doc as { lists: Array<{ name: string }> }).lists[0]!.name).toBe('My edit'));
     expect(names()).toEqual(['My edit']);
+  });
+});
+
+describe('dock shown tabs', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    stubStorage();
+  });
+
+  async function setup(stored_?: unknown) {
+    if (stored_ !== undefined) seedRaw('prefs.v1', JSON.stringify({ dockShownTabs: stored_ }));
+    const { useStore } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    return useStore;
+  }
+
+  it('shows Order history and Portfolio, not Funding history, by default', async () => {
+    const useStore = await setup();
+    expect(useStore.getState().dockShownTabs).toEqual(['order-history', 'portfolio']);
+  });
+
+  it('keeps only known keys of the stored choice', async () => {
+    const useStore = await setup(['portfolio', 'balances', 'nonsense', 7, 'funding-history']);
+    expect(useStore.getState().dockShownTabs).toEqual(['funding-history', 'portfolio']);
+  });
+
+  it('saves a change to prefs.v1', async () => {
+    const useStore = await setup();
+    useStore.getState().setDockTabShown('funding-history', true);
+    useStore.getState().setDockTabShown('portfolio', false);
+    useStore.getState().flushPersist();
+    expect(JSON.parse(storedRaw('prefs.v1')!).dockShownTabs).toEqual(['funding-history', 'order-history']);
+  });
+
+  it('selects Balances when the selected tab is hidden, and only then', async () => {
+    const useStore = await setup();
+    useStore.getState().setDockTab('portfolio');
+    useStore.getState().setDockTabShown('order-history', false);
+    expect(useStore.getState().dockTab).toBe('portfolio');
+    useStore.getState().setDockTabShown('portfolio', false);
+    expect(useStore.getState().dockTab).toBe('balances');
+  });
+});
+
+describe('the drawing toolbar\'s recent colours', () => {
+  const load = async (prefs: Record<string, unknown>) => {
+    seedRaw('prefs.v1', JSON.stringify(prefs));
+    const { useStore } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    return useStore;
+  };
+
+  it('start as the theme swatches when none are stored', async () => {
+    const useStore = await load({});
+    expect(useStore.getState().drawingRecentColors).toEqual(['text', 'muted', 'accent', 'green', 'red', 'amber']);
+  });
+
+  it('load sanitised', async () => {
+    const useStore = await load({ drawingRecentColors: ['#112233', 'nonsense', 7, '#112233', 'green'] });
+    expect(useStore.getState().drawingRecentColors).toEqual(['#112233', 'green']);
+  });
+
+  it('are saved when changed', async () => {
+    const useStore = await load({});
+    useStore.getState().setDrawingRecentColors(['#abcdef', 'red']);
+    useStore.getState().flushPersist();
+    expect(stored('prefs.v1').drawingRecentColors).toEqual(['#abcdef', 'red']);
+  });
+});
+
+describe('drawing options prefs', () => {
+  const load = async (prefs: Record<string, unknown>) => {
+    vi.resetModules();
+    seedRaw('prefs.v1', JSON.stringify(prefs));
+    const { useStore } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    return useStore;
+  };
+  const read = (s: { drawingDrawByHolding: boolean; drawingToolbarAfter: boolean; drawingNewScope: string }) => [s.drawingDrawByHolding, s.drawingToolbarAfter, s.drawingNewScope];
+
+  // One load per test: each loads the whole store module graph anew.
+  it.each([{}, { drawingDrawByHolding: 'no', drawingToolbarAfter: 0, drawingNewScope: 'everywhere' }])('reads %j as hold, toolbar and this chart only', async (prefs) => {
+    expect(read((await load(prefs)).getState())).toEqual([true, true, 'chart']);
+  });
+
+  it('persists what is set and reads it back', async () => {
+    const first = await load({});
+    first.getState().setDrawingDrawByHolding(false);
+    first.getState().setDrawingToolbarAfter(false);
+    first.getState().setDrawingNewScope('all');
+    first.getState().flushPersist();
+    expect(stored('prefs.v1')).toMatchObject({ drawingDrawByHolding: false, drawingToolbarAfter: false, drawingNewScope: 'all' });
+    vi.resetModules();
+    const { useStore } = await import('./store');
+    track(useStore);
+    useStore.getState().init();
+    expect(read(useStore.getState())).toEqual([false, false, 'all']);
   });
 });

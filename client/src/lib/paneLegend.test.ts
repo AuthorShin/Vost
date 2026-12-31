@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { legendValueText, paneLegendHtml, priceLegendRows } from './paneLegend';
-import { defaultIndicator, type IndicatorSpec } from './indicatorCompute';
+import { defaultIndicator, INDICATOR_META, isSubPaneKind, type IndicatorKind, type IndicatorSpec } from './indicatorCompute';
 import type { PineRunState } from '../state/chart';
 
 describe('paneLegendHtml', () => {
@@ -48,6 +48,27 @@ const spec = (kind: Parameters<typeof defaultIndicator>[0], patch: Partial<Indic
 const pineSource = (title: string) => `//@version=6\nindicator("${title}", overlay=true)\nplot(close)`;
 const okRun = (plots: Array<{ pane: 'price' | 'separate' }>, inputs: Array<{ name: string; defval: unknown }> = []) =>
   ({ running: false, result: { ok: true, declaration: { title: 'Run title' }, inputs, plots } }) as unknown as PineRunState;
+
+describe('Show indicator name in legend off', () => {
+  it('leaves the title span out of a pane legend and keeps params and values', () => {
+    const html = paneLegendHtml({ name: 'RSI', params: ['14'], nameHidden: true, entries: [{ title: '', color: 'red', value: 70 }] });
+    expect(html).not.toContain('pane-legend-title');
+    expect(html).not.toContain('RSI');
+    expect(html).toContain('<span class="pane-legend-params">14</span>');
+    expect(html).toContain('<b>70.00</b>');
+  });
+
+  it('marks the price pane row of a built-in, a Pine script and a hidden sub-pane indicator', () => {
+    const off = { nameInLegend: false as const };
+    const specs: IndicatorSpec[] = [
+      { ...defaultIndicator('ema'), style: off },
+      { ...defaultIndicator('pine'), style: off },
+      { ...defaultIndicator('rsi'), visible: false, style: off },
+      defaultIndicator('sma'),
+    ];
+    expect(priceLegendRows(specs, '1d', {}).map((r) => r.nameHidden)).toEqual([true, true, true, undefined]);
+  });
+});
 
 describe('legendValueText', () => {
   it('shows na as a plain dash and volumes compactly', () => {
@@ -114,13 +135,31 @@ describe('priceLegendRows', () => {
     ]);
   });
 
-  it('gives a timeframe kind that is turned off no row, hidden or not', () => {
-    const off = spec('ema', { hideOn: ['minutes'] });
+  it('lists a hidden Exposure History on the price pane, and leaves a shown one to its own pane', () => {
+    const shown = spec('exposure-history');
+    const hidden = spec('exposure-history', { visible: false });
+    const rows = priceLegendRows([shown, hidden], '1d', {});
+    expect(rows.map((r) => [r.id, r.name, r.params, r.hidden])).toEqual([[hidden.id, 'Exposure History', [], true]]);
+  });
+
+  it('counts RSI, MACD, the history studies and Net Flow and DVOL alone as sub-pane kinds', () => {
+    expect(Object.keys(INDICATOR_META).filter((k) => isSubPaneKind(k as IndicatorKind))).toEqual(['rsi', 'macd', 'exposure-history', 'implied-volatility', 'risk-reversal-skew', 'net-flow', 'dvol']);
+  });
+
+  it('notes on the Flow by Strike row that its trade data is awaited, unless a shared note wins', () => {
+    const flow = spec('flow-by-strike');
+    const own = { [flow.id]: 'Options flow: awaiting Deribit trade data' };
+    expect(priceLegendRows([flow], '1h', {}, null, null, own).map((r) => [r.name, r.note])).toEqual([['Flow by Strike', own[flow.id]]]);
+    expect(priceLegendRows([flow], '1h', {}, 'No options data for this symbol', null, own)[0].note).toBe('No options data for this symbol');
+  });
+
+  it('gives an interval that is not listed no row, hidden or not', () => {
+    const off = spec('ema', { showOn: ['1d'] });
     const keep = spec('sma');
     expect(priceLegendRows([off, keep], '5m', {}).map((r) => r.id)).toEqual([keep.id]);
     expect(priceLegendRows([off, keep], '1d', {}).map((r) => r.id)).toEqual([off.id, keep.id]);
-    // A hidden indicator that is also off for the kind has no row either: Show would draw nothing.
-    const hiddenOff = spec('ema', { hideOn: ['minutes'], visible: false });
+    // A hidden indicator that is also off for the interval has no row either: Show would draw nothing.
+    const hiddenOff = spec('ema', { showOn: ['1d'], visible: false });
     expect(priceLegendRows([hiddenOff], '5m', {})).toEqual([]);
     expect(priceLegendRows([hiddenOff], '1d', {}).map((r) => r.hidden)).toEqual([true]);
   });
@@ -151,5 +190,80 @@ describe('priceLegendRows', () => {
     expect(priceLegendRows([{ ...p, visible: false }], '1d', runs).map((r) => r.hidden)).toEqual([true]);
     const mixed = { [p.id]: okRun([{ pane: 'price' }, { pane: 'separate' }]) };
     expect(priceLegendRows([p], '1d', mixed)).toHaveLength(1);
+  });
+});
+
+describe('the VWAP legend', () => {
+  const name = (params: Record<string, number>) => priceLegendRows([spec('vwap', { params })], '1d', {})[0].name;
+
+  it('lists choices by label and leaves out bools, colours and hidden params', () => {
+    expect(name(defaultIndicator('vwap').params)).toBe('VWAP Session Typical');
+    expect(name({ rolling: 20 })).toBe('VWAP Auto 20');
+    expect(name({ anchor: 7, source: 4, lookback: 30, display: 1, momentum: 5, byDirection: 1, rising: 255, bands: 1 })).toBe('VWAP Highest high Close 30 5 1 2 0');
+  });
+
+  it('is the bare name with the inputs off', () => {
+    const style = { inputsInStatusLine: false };
+    expect(priceLegendRows([spec('vwap', { style })], '1d', {})[0].name).toBe('VWAP');
+  });
+});
+
+describe('the Volume Footprint legend row', () => {
+  const wait = { elapsed: 3, retry: () => undefined, switchToCandle: () => undefined };
+  const rows = (footprint: Parameters<typeof priceLegendRows>[6]) => priceLegendRows([spec('ema')], '1m', {}, null, null, {}, footprint);
+
+  it('follows the indicators, with a status chip and what the wait offers', () => {
+    const [ema, row] = rows({ note: 'Waiting on network 3s', wait });
+    expect(ema.chartType).toBeUndefined();
+    expect(row).toEqual({ id: 'volume-footprint', kind: 'builtin', name: 'Volume Footprint', params: [], hidden: false, pending: false, chartType: true, settings: true, note: 'Waiting on network 3s', chip: true, wait });
+  });
+
+  it('says where the history stands once live trades arrive, the wait coming first', () => {
+    const history = { chip: 'Since 2026-12-28 14:00', text: 'Footprint goes back.' };
+    expect(rows({ note: null, history })[1]).toMatchObject({ note: history.chip, chip: true, history });
+    expect(rows({ note: 'Waiting on network 3s', wait, history })[1]).toMatchObject({ note: 'Waiting on network 3s', wait, history });
+  });
+
+  it('offers its settings, as no other chart type row does', () => {
+    expect(rows({ note: null }).map((r) => r.settings)).toEqual([undefined, true]);
+  });
+
+  it('has no chip once trades arrive, and nothing to open without order flow', () => {
+    expect(rows({ note: null })[1]).not.toHaveProperty('note');
+    const none = rows({ note: 'No order flow for this market' })[1];
+    expect([none.note, none.chip, none.wait]).toEqual(['No order flow for this market', true, undefined]);
+  });
+
+  it('is absent while the chart type is another', () => {
+    expect(rows(null).map((r) => r.name)).toEqual(['EMA 200']);
+  });
+});
+
+describe('the Time Price Opportunity legend row', () => {
+  const rows = (tpo: Parameters<typeof priceLegendRows>[7]) => priceLegendRows([spec('ema')], '1h', {}, null, null, {}, null, tpo);
+
+  it('follows the indicators with no settings, its note a chip', () => {
+    expect(rows({ note: 'Loading 30m blocks' })[1]).toEqual({ id: 'tpo', kind: 'builtin', name: 'Time Price Opportunity', params: [], hidden: false, pending: false, chartType: true, settings: true, note: 'Loading 30m blocks', chip: true });
+    expect(rows({ note: null })[1]).not.toHaveProperty('note');
+  });
+
+  it('is absent while the chart type is another', () => {
+    expect(rows(null).map((r) => r.name)).toEqual(['EMA 200']);
+  });
+});
+
+describe('the pane legend of a money study', () => {
+  const entries = [{ title: 'Total', color: '#a855f7', value: 54_400_000 }, { title: 'Below spot', color: '#f59e0b', value: -30_700_000 }, { title: 'Above spot', color: '#06b6d4', value: null }];
+  const values = (html: string) => [...html.matchAll(/<b>(.*?)<\/b>/g)].map((m) => m[1]);
+
+  it('writes compact money, unless decimals are asked for', () => {
+    expect(values(paneLegendHtml({ name: 'Exposure History', params: [], entries, money: true }))).toEqual(['+$54.4M', '-$30.7M', '-']);
+    expect(values(paneLegendHtml({ name: 'Exposure History', params: [], entries, money: true, precision: 0 }))[0]).toBe('54,400,000');
+  });
+
+  it('puts the note after the values, escaped, and nothing without one', () => {
+    const html = paneLegendHtml({ name: 'Exposure History', params: [], entries, money: true, note: 'No <options> history' });
+    expect(html.endsWith('<span class="pane-legend-note">No &lt;options&gt; history</span>')).toBe(true);
+    expect(paneLegendHtml({ name: 'Exposure History', params: [], entries, note: null })).not.toContain('pane-legend-note');
   });
 });

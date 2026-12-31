@@ -20,7 +20,7 @@ Without a model server the panel says how to set one up.
 
 ## Ask about your chart
 
-Open it with the **Assistant** button among the side panel sections (in OpenMarket also in the **Panels** menu). See [the side panel](getting-started.md#the-side-panel).
+Open it with the **Assistant** button among the side panel sections (or from the **Panels** menu in the chart toolbar). See [the side panel](getting-started.md#the-side-panel).
 
 - Pick a model at the top. Vost remembers your choice.
 - Type a question and press **Enter**. **Shift+Enter** adds a line.
@@ -38,7 +38,7 @@ On a narrow screen the panel opens as a drawer.
 
 ## Approve an action
 
-Running a backtest, creating, changing or deleting an alert and editing a watchlist wait for you. A card shows what the model wants to run and with which values. Press **Approve** or **Decline**. A card that deletes something is marked as destructive. A card waits for 5 minutes. No access token is needed here.
+Running a backtest, creating, changing or deleting an alert, editing a watchlist and placing, changing, cancelling or closing [paper orders](mcp.md#paper-orders-and-the-daily-agent-limit) wait for you. Its paper orders count against the daily agent limit. A card shows what the model wants to run and with which values. Press **Approve** or **Decline**. A card that deletes or cancels something, or closes a position, is marked as destructive. A card waits for 5 minutes. No access token is needed here.
 
 ![A card asking to create an alert](../evidence/assistant/assistant-confirm-desktop.png)
 
@@ -50,4 +50,4 @@ Pine code in an answer has two buttons. **Copy** copies it. **Open in Pine edito
 
 ## Where your data goes
 
-The browser talks only to your Vost server. Vost sends your messages, the chart context and tool results (price history, alerts, watchlists) to the model server you set. With a model server on another machine or in the cloud, they leave your computer.
+The browser talks only to your Vost server. Vost sends your messages, the chart context and tool results (price history, alerts, watchlists, the Paper account) to the model server you set. With a model server on another machine or in the cloud, they leave your computer.

@@ -73,6 +73,10 @@ describe('styledBuiltin with a style', () => {
     expect(br.data.filter((p) => p.value === undefined).length).toBe(times.length - cs.data.length);
     expect(br.data.filter((p) => p.value === undefined).length).toBeGreaterThan(0);
   });
+  it('line with breaks leaves the segment into a gap undrawn', () => {
+    const gapped = { ...cs, data: [{ time: 1, value: 1 }, { time: 3, value: 2 }] };
+    expect(styledBuiltin(gapped, style({ a: { plotType: 'linebr' } }), [1, 2, 3]).data).toEqual([{ time: 1, value: 1, breakAfter: true }, { time: 2 }, { time: 3, value: 2 }]);
+  });
   it('visible, width, line style and price line', () => {
     const st = styledBuiltin(cs, style({ a: { visible: false, width: 4, lineStyle: 'dotted', priceLine: true } }), times);
     expect(st).toMatchObject({ visible: false, width: 4, lineStyle: 'dotted', priceLine: true });
@@ -85,7 +89,7 @@ describe('styledBuiltin with a style', () => {
     expect(over.data.every((p) => p.color === undefined)).toBe(true);
     const half = styledBuiltin(vol, { plots: { [key]: { opacity: 50 } } }, times);
     expect(half.data[0].color).toBe(withOpacity(vol.data[0].color!, 50));
-    expect(half.data[0].color).toMatch(/^rgba\(\d+,\d+,\d+,0\.175\)$/);
+    expect(half.data[0].color).toMatch(/^rgba\(\d+,\d+,\d+,0\.1\)$/);
   });
   it('opacity alone scales the alpha of the base colour (BB upper keeps its 0.55)', () => {
     const bb = computeIndicator(spec('bb'), candles);
@@ -268,5 +272,37 @@ describe('styledPine', () => {
   it('labelsOnScale is reported only when set', () => {
     expect(styledPine(desc(), undefined).lastValueVisible).toBeUndefined();
     expect(styledPine(desc(), { labelsOnScale: false }).lastValueVisible).toBe(false);
+  });
+});
+
+describe('a VWAP coloured by direction', () => {
+  const candles = [1, 2, 3, 2].map((c, i) => ({ time: (i + 2) * 86400, open: c, high: c, low: c, close: c, volume: 1 }));
+  const vwapSpec = spec('vwap', { params: { anchor: 0, rolling: 2, momentum: 1, byDirection: 1, display: 1 } });
+  const [cs] = computeIndicator(vwapSpec, candles);
+  const times = candles.map((c) => c.time);
+  const colours = (data: ReadonlyArray<object>) => data.map((p) => (p as { color?: string }).color);
+
+  it('keeps its point colours under a plot style, whose own colour does not apply', () => {
+    const st = styledBuiltin(cs, { plots: { vwap_VWAP: { color: '#000000', width: 4 } } }, times);
+    expect([st.color, st.width, colours(st.data)]).toEqual([vwapSpec.color, 4, colours(cs.data)]);
+    expect(colours(st.data).filter(Boolean)).toHaveLength(3);
+  });
+
+  it('fades the points and the fill with the opacity', () => {
+    const st = styledBuiltin(cs, { plots: { vwap_VWAP: { opacity: 50 } } }, times);
+    expect(colours(st.data)[1]).toBe('rgba(34,197,94,0.5)');
+    expect(st.fill?.colors?.[1]).toBe('rgba(34,197,94,0.125)');
+  });
+
+  it('leaves the fill out on weekends with the line', () => {
+    // 1970-01-03 and 04 are a Saturday and a Sunday.
+    const st = styledBuiltin(cs, { hideWeekends: true }, times);
+    expect([st.fill?.v1.slice(0, 2), st.fill?.v2.slice(0, 2)]).toEqual([[null, null], [null, null]]);
+    expect(st.fill?.v1[2]).toBe(cs.fill?.v1[2]);
+  });
+
+  it('marks its Style tab row so that no colour is offered', () => {
+    expect(plotRowsBuiltin(vwapSpec)[0].followsDirection).toBe(true);
+    expect(plotRowsBuiltin(spec('vwap'))[0].followsDirection).toBeUndefined();
   });
 });

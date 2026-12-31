@@ -1,15 +1,15 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { layoutKeyAction } from '../lib/layoutKeys';
+import { layoutKeyAction, IS_MAC } from '../lib/layoutKeys';
 import { currentEntry } from '../lib/savedLayouts';
 import { leaveLayout, useLayoutUi, type LayoutDialog } from '../state/layoutUi';
 import { useStore } from '../state/store';
 import { DownloadDataDialog } from './DownloadDataDialog';
 import { LayoutNameDialog } from './LayoutNameDialog';
 import { OpenLayoutDialog } from './OpenLayoutDialog';
+import { TemplatesDialog } from './TemplatesDialog';
 import { UnsavedLayoutDialog } from './UnsavedLayoutDialog';
 
-export const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 const isEditable = (t: EventTarget | null): boolean => {
   const el = t as HTMLElement | null;
@@ -52,6 +52,7 @@ function ActiveDialog({ dialog }: { dialog: NonNullable<LayoutDialog> }) {
   const renameLayout = useStore((s) => s.renameLayout);
   const createLayout = useStore((s) => s.createLayout);
   const openLayout = useStore((s) => s.openLayout);
+  const saveAsTemplate = useStore((s) => s.saveAsTemplate);
   const setDialog = useLayoutUi((s) => s.setDialog);
   const cur = currentEntry(saved);
   const name = cur?.name ?? 'Unnamed';
@@ -70,25 +71,43 @@ function ActiveDialog({ dialog }: { dialog: NonNullable<LayoutDialog> }) {
           }}
         />
       );
-    case 'rename':
+    case 'rename': {
+      const target = dialog.id ? saved.layouts.find((l) => l.id === dialog.id) : cur;
       return (
         <LayoutNameDialog
           title="Rename layout"
-          initial={name}
+          initial={target?.name ?? name}
           okLabel="OK"
           onClose={close}
           onSubmit={(n) => {
-            if (cur) renameLayout(cur.id, n);
+            if (target) renameLayout(target.id, n);
             close();
           }}
         />
       );
+    }
     case 'create':
       return <LayoutNameDialog title="Create new layout" initial="" okLabel="OK" onClose={close} onSubmit={(n) => leaveLayout(() => createLayout(n))} />;
     case 'download':
       return <DownloadDataDialog onClose={close} />;
     case 'open':
       return <OpenLayoutDialog onClose={close} onOpen={(id) => (id === saved.currentId ? close() : leaveLayout(() => openLayout(id)))} />;
+    case 'template':
+      return (
+        <LayoutNameDialog
+          title="Save as template"
+          label="Template name"
+          initial={name}
+          okLabel="OK"
+          onClose={close}
+          onSubmit={(n) => {
+            saveAsTemplate(n);
+            close();
+          }}
+        />
+      );
+    case 'templates':
+      return <TemplatesDialog onClose={close} />;
     case 'unsaved': {
       const go = dialog.then;
       return (

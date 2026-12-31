@@ -1,10 +1,14 @@
+import { openSettings, settingsDialog } from '../settings-dialog.ts';
 import { readFileSync } from 'node:fs';
 import type { Page } from 'playwright';
 import type { Scenario, ScenarioContext } from '../scenario.ts';
+import { addIndicatorFromBrowser } from '../indicator-browser.ts';
 import { showSideSection } from '../side-panel.ts';
 import { setPineSource } from '../pine-editor.ts';
 import { BIG_BARS, BIG_NAME, bigSet } from './strategy-maker.ts';
+import { openSelectList } from '../select-list.ts';
 import { expectStyle } from '../theme-checks.ts';
+import { pickTimeframe } from '../topbar.ts';
 
 /**
  * Every place the palette check does not look, and why: only content colours are left out (data the user or the
@@ -223,14 +227,14 @@ const MESSAGES_SCRIPT = [
 export const themeScreens: Scenario = {
   name: 'theme-screens',
   description:
-    'With OpenMarket picked in Settings: the watchlist, alerts, inbox, backtest results, optimizer (table, heatmap, walk-forward), Monte Carlo, Pine pane, compare page, strategy maker and the manual are each checked for a colour or font outside the theme and measured (rows, tiles, tabs, controls); then Classic is picked again and the manual, the watchlist and the compare page are back on the Classic colours. The checks file lists what the colour check leaves out and why',
+    'In Dark: the watchlist, alerts, inbox, backtest results, optimizer (table, heatmap, walk-forward), Monte Carlo, Pine pane, compare page, strategy maker and the manual are each checked for a colour or font outside the theme and measured (rows, tiles, tabs, controls); then Gray, Light and Cream are picked in Settings and the manual, the watchlist and the compare page are checked and captured in each. The checks file lists what the colour check leaves out and why',
   viewports: ['desktop', 'narrow'],
   async run(ctx) {
     const { page, viewport } = ctx;
     const narrow = viewport === 'narrow';
     let palette: Palette | null = null;
     const w = walker(ctx, () => palette!);
-    const settingsDialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Settings' }) });
+    const dialogBox = settingsDialog(page);
     const report = () =>
       ctx.writeText(
         'checks',
@@ -263,7 +267,7 @@ export const themeScreens: Scenario = {
       await page.locator('#sidebar').waitFor({ state: 'detached' });
     };
 
-    await ctx.step('pick OpenMarket in Settings', async () => {
+    await ctx.step('Dark is the mode', async () => {
       await page.goto('/');
       // The server keeps its alerts between viewports: start from none, so no earlier popup covers the page.
       await page.evaluate(async () => {
@@ -272,11 +276,11 @@ export const themeScreens: Scenario = {
       });
       await page.reload();
       await ctx.waitForChart();
-      await page.getByRole('button', { name: /^Settings$/ }).first().click();
-      await settingsDialog.getByLabel(/^OpenMarket/).check();
-      await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'openmarket');
+      await openSettings(page);
+      await dialogBox.getByLabel(/^Dark/).check();
+      await page.waitForFunction(() => document.documentElement.getAttribute('data-mode') === 'dark');
       await page.keyboard.press('Escape');
-      await settingsDialog.waitFor({ state: 'detached' });
+      await dialogBox.waitFor({ state: 'detached' });
       palette = await readPalette(page);
       if (palette.solid.length < 15) throw new Error(`only ${palette.solid.length} theme colours found`);
       w.notes.push(`theme colours: ${palette.solid.join(' | ')}`, `translucent also: ${palette.wash.filter((c) => !palette!.solid.includes(c)).join(' | ')}`, `fonts: ${palette.fonts.join(' | ')}`);
@@ -357,8 +361,7 @@ export const themeScreens: Scenario = {
     });
 
     await ctx.step('Pine pane and editor', async () => {
-      await showSideSection(page, 'Indicators', narrow);
-      await page.locator('#add-indicator-select').selectOption('pine');
+      await addIndicatorFromBrowser(page, 'pine', narrow);
       await page.locator('.pine-pane .pine-editor .cm-content').waitFor();
       if (!narrow) await closeSidebar();
       await setPineSource(page, MESSAGES_SCRIPT);
@@ -381,22 +384,30 @@ export const themeScreens: Scenario = {
       await provider.first().selectOption('binance');
       if (inMore) await page.keyboard.press('Escape');
       await page.locator('.chart-legend .legend-title', { hasText: 'BTCUSDT' }).waitFor();
-      await page.getByTitle('Timeframe').first().selectOption('1m');
-      await page.locator('.chart-legend .legend-title', { hasText: 'Binance · BTCUSDT · 1m' }).waitFor();
+      await pickTimeframe(page, '1m');
+      await page.locator('.chart-legend .legend-title', { hasText: 'Binance · BINANCE:BTCUSDT · 1m' }).waitFor();
       await page.waitForTimeout(500);
-      await page.getByRole('button', { name: 'Alerts', exact: true }).click();
-      const panel = page.locator('.modal', { has: page.getByRole('heading', { name: 'Alerts' }) });
-      await panel.getByText('No alerts yet.').waitFor();
+      // The panel's header and the drawer have a section button of the same name.
+      await page.locator('.topbar-pinned button[aria-label="Alerts"]').click();
+      const panel = page.locator('#sidebar .alerts-panel');
+      await panel.getByText('No active alerts.').waitFor();
       const open = Number(/O\s*([\d,]+\.?\d*)/.exec(await page.locator('.chart-legend .legend-ohlc').innerText())?.[1]?.replace(/,/g, ''));
+      await panel.getByRole('button', { name: 'Alert me when...' }).click();
+      await w.control(page, 'alerts', '.alert-create-input');
+      await panel.getByRole('combobox', { name: 'Condition', exact: true }).click();
+      await page.getByRole('option', { name: /^Crosses above/ }).click();
       // 0.1% above the forming bar's open: the fake feed crosses it within a few seconds.
-      await panel.getByLabel('Level').fill((open * 1.001).toFixed(2));
-      await panel.getByLabel('Note').fill('capture run');
-      await panel.getByRole('button', { name: 'Add alert' }).click();
+      await panel.getByRole('textbox', { name: 'Target price', exact: true }).fill((open * 1.001).toFixed(2));
+      await panel.getByRole('button', { name: 'Notes (optional)' }).click();
+      await panel.getByRole('combobox', { name: 'Message', exact: true }).click();
+      await page.getByRole('option', { name: /^Custom message/ }).click();
+      await panel.getByRole('textbox', { name: 'Note', exact: true }).fill('capture run');
+      await panel.getByRole('button', { name: 'Create alert', exact: true }).click();
       await panel.getByTestId('alert-row').waitFor();
-      await w.screen('alerts', '.modal-overlay');
+      await w.screen('alerts', '#sidebar');
       await w.tile(page, 'alerts', '.alerts-item');
-      await w.control(page, 'alerts', '.alerts-form select');
-      await page.keyboard.press('Escape');
+      if (narrow) await page.keyboard.press('Escape');
+      else await closeSidebar();
       await page.locator('.alert-popup[role="alert"]').first().waitFor({ timeout: 30_000 });
       await w.screen('alert-popup', '.alert-popups');
     });
@@ -448,6 +459,7 @@ export const themeScreens: Scenario = {
     await ctx.step('manual', async () => {
       await page.goto('/docs/');
       expectStyle(w.notes, 'manual: data-theme', String(await page.locator('html').getAttribute('data-theme')), 'openmarket');
+      expectStyle(w.notes, 'manual: data-mode', String(await page.locator('html').getAttribute('data-mode')), 'dark');
       await w.screen('manual', 'body');
       await w.row(page, 'manual', 'nav.doc-nav a', SIZE.radiusSm);
       // The guide's cells hold sentences that wrap, so its rows are read for the cell's type and spacing instead.
@@ -467,36 +479,43 @@ export const themeScreens: Scenario = {
     await report();
     if (w.strays.length) throw new Error(`${w.strays.length} colours or fonts outside the theme, first: ${w.strays.slice(0, 5).join('; ')}`);
 
-    await ctx.step('pick Classic again: the manual and two screens are back', async () => {
-      const classic = async (label: string) => {
-        const got = await page.evaluate(() => {
-          const cs = getComputedStyle(document.documentElement);
-          return `${cs.getPropertyValue('--bg').trim()} ${cs.getPropertyValue('--accent').trim()} ${getComputedStyle(document.body).backgroundColor}`;
-        });
-        expectStyle(w.notes, `Classic ${label}: --bg --accent and body ground`, got, '#09090b #3b82f6 rgb(9, 9, 11)');
-      };
-      await page.goto('/');
-      await ctx.waitForChart().catch(() => undefined);
-      await page.getByRole('button', { name: 'Menu', exact: true }).click();
-      await page.getByRole('button', { name: /Settings/ }).first().click();
-      await settingsDialog.getByLabel(/^Classic/).check();
-      await page.keyboard.press('Escape');
-      await settingsDialog.waitFor({ state: 'detached' });
-      await page.waitForTimeout(900);
-      await page.goto('/docs/');
-      await classic('manual');
-      expectStyle(w.notes, 'Classic manual: <html> has no data-theme', String(await page.locator('html').getAttribute('data-theme')), 'null');
-      await ctx.screenshot('classic-manual');
-      await page.goto('/');
-      await page.locator('.chart-legend .legend-title').first().waitFor();
-      await showSideSection(page, 'Watchlist', narrow);
-      await classic('watchlist');
-      await ctx.screenshot('classic-watchlist');
-      await page.goto('/compare');
-      await page.getByRole('textbox', { name: 'Code A', exact: true }).waitFor();
-      await classic('compare');
-      await ctx.screenshot('classic-compare');
-    });
+    for (const [mode, label, bg] of [['gray', /^Gray/, '#1a1c21'], ['light', /^Light/, '#ffffff'], ['cream', /^Cream/, '#fdf6e3']] as const) {
+      await ctx.step(`${mode}: the manual and two screens`, async () => {
+        await page.goto('/');
+        await page.locator('.chart-legend .legend-title').first().waitFor();
+        await openSettings(page);
+        await dialogBox.getByLabel(label).check();
+        await page.waitForFunction((m) => document.documentElement.getAttribute('data-mode') === m, mode);
+        await page.keyboard.press('Escape');
+        await dialogBox.waitFor({ state: 'detached' });
+        await page.waitForTimeout(900);
+        const screen = async (name: string, root: string) => {
+          palette = await readPalette(page);
+          // a white wash on a light ground is dark mode's ink left behind
+          if (mode !== 'gray') palette.wash = palette.wash.filter((c) => c !== '255,255,255' || palette!.solid.includes(c));
+          expectStyle(w.notes, `${mode} ${name}: --bg`, await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()), bg);
+          await w.screen(`${mode}-${name}`, root);
+        };
+        await page.goto('/docs/');
+        expectStyle(w.notes, `${mode} manual: data-mode`, String(await page.locator('html').getAttribute('data-mode')), mode);
+        await screen('manual', 'body');
+        await page.goto('/');
+        await page.locator('.chart-legend .legend-title').first().waitFor();
+        await showSideSection(page, 'Watchlist', narrow);
+        await screen('watchlist', '#sidebar');
+        await page.goto('/');
+        await page.locator('.chart-legend .legend-title').first().waitFor();
+        const provider = page.getByRole('combobox', { name: 'Provider' });
+        if (!(await provider.count())) await page.getByRole('button', { name: 'More', exact: true }).click();
+        await openSelectList(page, provider, w.notes, `${mode} list`);
+        await ctx.screenshot(`${mode}-select-list`);
+        await page.keyboard.press('Escape');
+        await page.goto('/compare');
+        await page.getByRole('textbox', { name: 'Code A', exact: true }).waitFor();
+        await screen('compare', '.compare-page');
+      });
+    }
+    if (w.strays.length) throw new Error(`${w.strays.length} colours or fonts outside the theme, first: ${w.strays.slice(0, 5).join('; ')}`);
     await report();
   },
 };

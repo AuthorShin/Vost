@@ -12,6 +12,9 @@ const crypto = (exchange: string, symbolOf: (base: string) => string, quote: str
 
 const FIVE = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE'];
 
+const usdtPerps = (exchange: string, symbolOf: (base: string) => string): SymbolSuggestion[] =>
+  FIVE.map((b) => ({ symbol: symbolOf(b), label: `${b} / USDT perp`, exchange, type: 'perp' }));
+
 const NATIVE_CATALOG: Array<Omit<ProviderInfo, 'builtTimeframes'>> = [
   {
     id: 'binance',
@@ -24,6 +27,7 @@ const NATIVE_CATALOG: Array<Omit<ProviderInfo, 'builtTimeframes'>> = [
     supportsLive: true,
     hasSymbolList: true,
     hasSearch: true,
+    hasPerpStats: false,
   },
   {
     id: 'coinbase',
@@ -36,6 +40,7 @@ const NATIVE_CATALOG: Array<Omit<ProviderInfo, 'builtTimeframes'>> = [
     supportsLive: true,
     hasSymbolList: false,
     hasSearch: true,
+    hasPerpStats: false,
   },
   {
     id: 'kraken',
@@ -54,6 +59,7 @@ const NATIVE_CATALOG: Array<Omit<ProviderInfo, 'builtTimeframes'>> = [
     supportsLive: true,
     hasSymbolList: false,
     hasSearch: true,
+    hasPerpStats: false,
   },
   {
     id: 'bybit',
@@ -66,6 +72,7 @@ const NATIVE_CATALOG: Array<Omit<ProviderInfo, 'builtTimeframes'>> = [
     supportsLive: true,
     hasSymbolList: false,
     hasSearch: true,
+    hasPerpStats: false,
   },
   {
     id: 'okx',
@@ -78,6 +85,72 @@ const NATIVE_CATALOG: Array<Omit<ProviderInfo, 'builtTimeframes'>> = [
     supportsLive: true,
     hasSymbolList: false,
     hasSearch: true,
+    hasPerpStats: false,
+  },
+  {
+    id: 'mexc',
+    name: 'MEXC',
+    description: 'Free public crypto spot data from MEXC - REST klines (500 per request) + live websocket. Short timeframes reach back a limited time. No key needed.',
+    timeframes: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'],
+    defaultTimeframe: '1h',
+    defaultSymbol: 'BTCUSDT',
+    popularSymbols: crypto('MEXC', (b) => `${b}USDT`, 'USDT', FIVE),
+    supportsLive: true,
+    hasSymbolList: false,
+    hasSearch: true,
+    hasPerpStats: false,
+  },
+  {
+    id: 'gate',
+    name: 'Gate',
+    description: 'Free public crypto spot data from Gate - REST candlesticks (1000 per request) + live websocket. Only the latest 10000 candles per timeframe are served. No key needed.',
+    timeframes: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'],
+    defaultTimeframe: '1h',
+    defaultSymbol: 'BTC_USDT',
+    popularSymbols: crypto('Gate', (b) => `${b}_USDT`, 'USDT', FIVE),
+    supportsLive: true,
+    hasSymbolList: false,
+    hasSearch: true,
+    hasPerpStats: false,
+  },
+  {
+    id: 'binance-perps',
+    name: 'Binance Perps',
+    description: 'Free public USDT-margined perpetual futures data from Binance - REST klines (1000 per request) + live websocket. No key needed.',
+    timeframes: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'],
+    defaultTimeframe: '1h',
+    defaultSymbol: 'BTCUSDT',
+    popularSymbols: usdtPerps('Binance', (b) => `${b}USDT`),
+    supportsLive: true,
+    hasSymbolList: true,
+    hasSearch: true,
+    hasPerpStats: true,
+  },
+  {
+    id: 'bybit-perps',
+    name: 'Bybit Perps',
+    description: 'Free public USDT-margined perpetual futures data from Bybit - REST klines (1000 per request) + live websocket. No key needed.',
+    timeframes: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'],
+    defaultTimeframe: '1h',
+    defaultSymbol: 'BTCUSDT',
+    popularSymbols: usdtPerps('Bybit', (b) => `${b}USDT`),
+    supportsLive: true,
+    hasSymbolList: false,
+    hasSearch: true,
+    hasPerpStats: true,
+  },
+  {
+    id: 'okx-perps',
+    name: 'OKX Perps',
+    description: 'Free public USDT-margined perpetual futures data from OKX - REST history candles (100 per request) + live websocket. No key needed.',
+    timeframes: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'],
+    defaultTimeframe: '1h',
+    defaultSymbol: 'BTC-USDT-SWAP',
+    popularSymbols: usdtPerps('OKX', (b) => `${b}-USDT-SWAP`),
+    supportsLive: true,
+    hasSymbolList: false,
+    hasSearch: true,
+    hasPerpStats: true,
   },
   {
     id: 'hyperliquid-perps',
@@ -91,6 +164,7 @@ const NATIVE_CATALOG: Array<Omit<ProviderInfo, 'builtTimeframes'>> = [
     supportsLive: true,
     hasSymbolList: false,
     hasSearch: true,
+    hasPerpStats: true,
   },
   {
     id: 'hyperliquid-spot',
@@ -109,6 +183,7 @@ const NATIVE_CATALOG: Array<Omit<ProviderInfo, 'builtTimeframes'>> = [
     supportsLive: true,
     hasSymbolList: false,
     hasSearch: true,
+    hasPerpStats: false,
   },
   {
     id: 'yahoo',
@@ -134,6 +209,27 @@ const NATIVE_CATALOG: Array<Omit<ProviderInfo, 'builtTimeframes'>> = [
     supportsLive: false,
     hasSymbolList: false,
     hasSearch: true,
+    hasPerpStats: false,
+  },
+  {
+    id: 'cn-hk',
+    name: 'China and Hong Kong',
+    description: 'Shanghai, Shenzhen and Hong Kong stocks and indices from Eastmoney, with Tencent as the fallback. Free, delayed, no key needed.',
+    timeframes: ['1m', '5m', '15m', '30m', '1h', '1d', '1w', '1M'],
+    defaultTimeframe: '1d',
+    defaultSymbol: 'SSE:600519',
+    popularSymbols: [
+      { symbol: 'SSE:600519', label: 'Kweichow Moutai', exchange: 'SSE', type: 'stock' },
+      { symbol: 'SZSE:000001', label: 'Ping An Bank', exchange: 'SZSE', type: 'stock' },
+      { symbol: 'SSE:000300', label: 'CSI 300', exchange: 'SSE', type: 'index' },
+      { symbol: 'SZSE:399006', label: 'ChiNext', exchange: 'SZSE', type: 'index' },
+      { symbol: 'HKEX:00700', label: 'Tencent', exchange: 'HKEX', type: 'stock' },
+      { symbol: 'HKEX:HSI', label: 'Hang Seng Index', exchange: 'HKEX', type: 'index' },
+    ],
+    supportsLive: false,
+    hasSymbolList: false,
+    hasSearch: true,
+    hasPerpStats: false,
   },
 ];
 

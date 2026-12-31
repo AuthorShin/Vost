@@ -1,5 +1,8 @@
 import type { Page } from 'playwright';
 import type { Scenario } from '../scenario.ts';
+import { pickTimeframe } from '../topbar.ts';
+import { layoutTabs } from '../layout-tabs.ts';
+import { addIndicatorFromBrowser } from '../indicator-browser.ts';
 
 interface Probe {
   cells: number;
@@ -22,9 +25,10 @@ async function probe(page: Page): Promise<Probe> {
       cells: cells.length,
       shown: cells.filter((c) => !c.classList.contains('away')).length,
       activeCells: cells.filter((c) => c.dataset.active === 'true' && c.classList.contains('active')).length,
-      topBarSymbol: document.querySelector<HTMLInputElement>('.topbar .symbol-search input')?.value ?? '',
-      // the legend reads "Demo (offline) · DEMO · 1d": keep the symbol
-      titles: cells.map((c) => (c.querySelector('.legend-title')?.textContent ?? '').split(' · ')[1] ?? ''),
+      // the box and the legend name a symbol with its prefix ("DEMO:DEMO"): keep the symbol
+      topBarSymbol: (document.querySelector<HTMLInputElement>('.topbar .symbol-search input')?.value ?? '').replace(/^[A-Z]+:/, ''),
+      // the legend reads "Demo (offline) · DEMO:DEMO · 1d"
+      titles: cells.map((c) => ((c.querySelector('.legend-title')?.textContent ?? '').split(' · ')[1] ?? '').replace(/^[A-Z]+:/, '')),
       boxes: cells.map(rect),
       overflowX: document.documentElement.scrollWidth > innerWidth,
     };
@@ -32,10 +36,35 @@ async function probe(page: Page): Promise<Probe> {
 }
 
 const SYMBOLS = ['DEMO', 'DEMO-BEAR', 'DEMO-CHOP', 'DEMO-DOWN'];
+const SYNC = ['Symbol', 'Interval', 'Crosshair', 'Time', 'Price scale', 'Date range'];
+
+/**
+ * Whether the first two charts' price axes show the same scale, read in one task so at one moment: every pixel of one
+ * is in the other within `slack` px up or down. A log scale's range is read back rounded to the tick size, which can
+ * put a label one pixel off (slack 1); a linear one matches exactly (slack 0).
+ */
+const AXES_ALIKE = (slack: number) => {
+  const [a, b] = [...document.querySelectorAll('.chart-cell')].map((c) => {
+    const canvas = c.querySelector<HTMLCanvasElement>('table tr:first-child td:last-child canvas')!;
+    return canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+  });
+  if (a.width !== b.width || a.height !== b.height) return false;
+  const row = a.width * 4;
+  let off = 0;
+  for (let at = 0; at < a.data.length; at += 4) {
+    let found = false;
+    for (let dy = -slack; dy <= slack && !found; dy++) {
+      const to = at + dy * row;
+      if (to >= 0 && to < b.data.length) found = [0, 1, 2].every((k) => Math.abs(a.data[at + k] - b.data[to + k]) < 48);
+    }
+    if (!found) off++;
+  }
+  return off <= (slack ? a.width : 0);
+};
 
 export const layouts: Scenario = {
   name: 'layouts',
-  description: 'The layout picker (55 arrangements), a 2x2 grid of four markets, a large chart plus three, the active chart, a dragged divider, the layout back after a reload, the narrow switcher, and the named layouts menu (save, autosave, copy, rename, download, create, recent, open, unsaved marker, the last layout back after a reload)',
+  description: 'The layout picker (56 arrangements, Trinity, the Custom grid, Price scale sync, the Look choice), a 2x2 grid of four markets, a large chart plus three, the active chart, a dragged divider, the layout back after a reload, the narrow switcher, the layout tabs (new, rename, close, keyboard, overflow, reload), the named layouts menu (search, save, autosave, copy, rename, download, create, recent, open, unsaved marker, the last layout back after a reload), the layout templates, the Clean look and Copy indicators to other splits',
   keepPrefs: true,
   viewports: ['desktop', 'narrow'],
   async run(ctx) {
@@ -50,7 +79,8 @@ export const layouts: Scenario = {
       await page.getByRole('dialog', { name: 'Select layout' }).waitFor();
     };
     const nameBtn = page.locator('.layout-name-btn');
-    const nameText = async () => ((await nameBtn.locator('.layout-name').innerText()) ?? '').trim();
+    // A phone shows the current layout's name in the menu button; wider screens show it on the selected tab.
+    const nameText = async () => (await (narrow ? nameBtn : page.locator('.layout-tab.selected')).locator('.layout-name').innerText()).trim();
     const menu = page.getByRole('menu', { name: 'Layout' });
     const openMenu = async () => {
       await nameBtn.click();
@@ -82,6 +112,72 @@ export const layouts: Scenario = {
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     };
 
+    const lookCard = (name: 'Standard' | 'Clean') => page.getByRole('radio', { name, exact: true });
+    const copyButton = page.getByRole('button', { name: 'Copy indicators to other splits' });
+    const closePicker = async () => {
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog', { name: 'Select layout' }).waitFor({ state: 'detached' });
+    };
+    /** How many of each chart's own overlays show, over all the cells on screen. */
+    const chrome = async () => {
+      const seen = (selector: string) => page.locator(`.chart-cell ${selector}`).filter({ visible: true }).count();
+      return {
+        head: await seen('.legend-head'),
+        rows: await seen('.legend-row'),
+        panes: await seen('.pane-legend'),
+        toolbar: await seen('.chart-toolbar'),
+        axis: await seen('.chart-container table tr:first-child td:last-child canvas:first-child'),
+      };
+    };
+    /** The A and L buttons show only while the pointer is on a price scale: point at chart 1's and count them. */
+    const scaleButtons = async () => {
+      const axis = await cells.nth(0).locator('.chart-container table tr:first-child td:last-child').first().boundingBox();
+      if (!axis) throw new Error('no price axis');
+      await page.mouse.move(axis.x + axis.width / 2, axis.y + axis.height / 2);
+      await page.waitForTimeout(300);
+      const n = await cells.nth(0).locator('.price-scale-buttons').filter({ visible: true }).count();
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(400);
+      return n;
+    };
+    const lookFits = async () => {
+      await copyButton.scrollIntoViewIfNeeded();
+      const menuBox = await page.locator('.layout-menu').boundingBox();
+      const look = await page.locator('.layout-look').boundingBox();
+      const vp = page.viewportSize()!;
+      if (!menuBox || !look || menuBox.x < 0 || menuBox.x + menuBox.width > vp.width + 0.5 || look.x + look.width > menuBox.x + menuBox.width) throw new Error(`the Look section does not fit: ${JSON.stringify({ menuBox, look })}`);
+      const hint = await page.locator('.layout-look-hint').innerText();
+      if (hint !== 'Clean takes effect once the layout has two or more charts.') throw new Error(`hint ${hint}`);
+    };
+
+    const customGrid = async () => {
+      await ctx.step('hovering the Custom grid at 3 by 2 lights that block', async () => {
+        await openPicker();
+        await pick('3 columns by 2 rows').hover();
+        const lit = await page.locator('.layout-cell.lit').count();
+        log.push(`custom hover: lit=${lit}`);
+        if (lit !== 6) throw new Error(`${lit} cells lit`);
+        await page.waitForTimeout(300); // let the cells finish fading in before the picture
+      });
+      await ctx.screenshot('custom-hover');
+      await ctx.step('picking it makes six charts, which are back after a reload', async () => {
+        await pick('3 columns by 2 rows').click();
+        await page.getByRole('dialog', { name: 'Select layout' }).waitFor({ state: 'detached' });
+        await waitLoaded(6);
+        await page.waitForTimeout(800);
+        await page.reload();
+        await page.locator('.chart-cell').nth(5).waitFor({ state: 'attached' });
+        await waitLoaded(6);
+        await openPicker();
+        const marked = await page.getByRole('button', { name: 'Trinity: 6 charts: 3 columns by 2 rows' }).getAttribute('aria-pressed');
+        log.push(`custom reloaded: cells=6 trinity pressed=${marked}`);
+        if (marked !== 'true') throw new Error('the custom grid is not marked after the reload');
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog', { name: 'Select layout' }).waitFor({ state: 'detached' });
+      });
+      await ctx.screenshot('custom-picked');
+    };
+
     await ctx.step('open app on one chart', () => page.goto('/'));
     await ctx.waitForChart();
     await ctx.step('one chart, no active outline', async () => {
@@ -91,16 +187,18 @@ export const layouts: Scenario = {
       if ((await page.locator('.chart-cell.active').count()) !== 0) throw new Error('the active outline shows with one chart');
     });
 
-    await ctx.step('open the picker: 55 arrangements in 13 rows, the current one marked', async () => {
+    await ctx.step('open the picker: five sections, 56 arrangements in 13 rows, the current one marked', async () => {
       await openPicker();
-      const n = await page.locator('.layout-option').count();
+      const n = await page.locator('.layout-row .layout-option').count();
+      const headings = (await page.locator('.layout-heading').allInnerTexts()).join(',');
+      if (headings !== 'SPLITS,TRINITY,CUSTOM,SYNC,LOOK') throw new Error(`sections ${headings}`);
       const rows = await page.locator('.layout-row .layout-count').allInnerTexts();
-      if (n !== 55) throw new Error(`${n} arrangements`);
+      if (n !== 56) throw new Error(`${n} arrangements`);
       if (rows.join(',') !== '1,2,3,4,5,6,7,8,9,10,12,14,16') throw new Error(`rows ${rows.join(',')}`);
-      if ((await page.locator('.layout-option.selected').getAttribute('aria-label')) !== '1 chart') throw new Error('current arrangement is not marked');
+      if ((await page.locator('.layout-row .layout-option.selected').getAttribute('aria-label')) !== '1 chart') throw new Error('current arrangement is not marked');
       const box = await page.locator('.layout-menu').boundingBox();
       const vp = page.viewportSize()!;
-      if (!box || box.x < 0 || box.x + box.width > vp.width + 0.5) throw new Error(`the menu does not fit the width: ${JSON.stringify(box)}`);
+      if (!box || box.x < 0 || box.x + box.width > vp.width + 0.5 || box.y + box.height > vp.height + 0.5) throw new Error(`the menu does not fit the window: ${JSON.stringify(box)}`);
       const topbar = await page.evaluate(() => {
         const bar = document.querySelector('.topbar') as HTMLElement;
         const more = document.querySelector('.topbar-more')?.getBoundingClientRect();
@@ -171,7 +269,7 @@ export const layouts: Scenario = {
       });
       await ctx.step('the Sync in layout section fits the narrow picker with Crosshair on', async () => {
         const rows = await page.locator('.layout-sync-label').allInnerTexts();
-        if (rows.join(',') !== 'Symbol,Interval,Crosshair,Time,Date range') throw new Error(`sync rows ${rows.join(',')}`);
+        if (rows.join(',') !== 'Symbol,Interval,Crosshair,Time,Price scale,Date range') throw new Error(`sync rows ${rows.join(',')}`);
         const box = await page.locator('.layout-menu').boundingBox();
         const lastRow = await page.locator('.layout-sync-row').last().boundingBox();
         const vp = page.viewportSize()!;
@@ -180,6 +278,18 @@ export const layouts: Scenario = {
         log.push(`narrow sync: rows=${rows.join('|')} crosshair=${await syncSwitch('Crosshair').getAttribute('aria-checked')} lastRow=${JSON.stringify(lastRow)}`);
       });
       await ctx.screenshot('picker-open');
+      await ctx.step('the Look section fits the narrow picker; Clean leaves the narrow view as it is', async () => {
+        await lookFits();
+        await page.waitForTimeout(300);
+        await ctx.screenshot('look-picker');
+        await lookCard('Clean').click();
+        await closePicker();
+        const seen = await chrome();
+        log.push(`narrow clean: ${JSON.stringify(seen)}`);
+        if (!seen.head || !seen.toolbar) throw new Error(`Clean stripped the narrow view: ${JSON.stringify(seen)}`);
+        await openPicker();
+        await lookCard('Standard').click();
+      });
       await ctx.step('the layout name menu fits the narrow screen', async () => {
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'More', exact: true }).click();
@@ -209,16 +319,32 @@ export const layouts: Scenario = {
         if (!box || box.x < 0 || box.x + box.width > vp.width + 0.5) throw new Error(`the rename dialog overflows: ${JSON.stringify(box)}`);
       });
       await ctx.screenshot('rename');
-      await ctx.step('OK renames it; Create new layout adds a second one', async () => {
+      await ctx.step('OK renames it; New layout adds a second one', async () => {
         await page.getByRole('dialog').getByRole('button', { name: 'OK' }).click();
         await page.getByRole('dialog').waitFor({ state: 'detached' });
         await openNarrowMenu();
-        await menu.getByRole('menuitem', { name: 'Create new layout...' }).click();
+        await menu.getByRole('menuitem', { name: 'New layout...' }).click();
         await page.getByRole('dialog').getByLabel('Layout name').fill('Fresh');
         await page.getByRole('dialog').getByRole('button', { name: 'OK' }).click();
         await page.getByRole('dialog').waitFor({ state: 'detached' });
         await page.waitForTimeout(300);
         log.push(`narrow created: ${JSON.stringify(await savedState())}`);
+      });
+      await ctx.step('a phone has no tab strip: the menu lists the open tabs and switches between them', async () => {
+        if (await page.getByRole('tablist', { name: 'Open layouts' }).count()) throw new Error('the tab strip is on the phone');
+        await openNarrowMenu();
+        const rows = (await menu.locator('.lm-tab').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+        const box = await menu.boundingBox();
+        log.push(`narrow tabs: ${rows.join(' | ')}`);
+        if (rows.map((r) => r.split(' ')[0]).join() !== 'Narrow,Fresh') throw new Error(`tabs ${rows.join('|')}`);
+        if (!box || box.x < 0 || box.x + box.width > page.viewportSize()!.width + 0.5 || (await probe(page)).overflowX) throw new Error('the layout menu overflows');
+        await ctx.screenshot('tabs-menu');
+        await menu.locator('.lm-tab', { hasText: 'Narrow' }).click();
+        await waitLoaded(4);
+        if ((await nameText()) !== 'Narrow') throw new Error(`name is ${await nameText()}`);
+        await openNarrowMenu();
+        await menu.locator('.lm-tab', { hasText: 'Fresh' }).click();
+        await waitLoaded(1);
       });
       await ctx.step('Open layout lists both layouts and fits the narrow screen', async () => {
         await openNarrowMenu();
@@ -247,7 +373,7 @@ export const layouts: Scenario = {
       await ctx.step('autosave off: a change shows the unsaved marker on the narrow screen', async () => {
         await menu.getByRole('switch', { name: 'Autosave' }).click();
         await page.keyboard.press('Escape');
-        await page.locator('.topbar select[title="Timeframe"]').selectOption('4h');
+        await pickTimeframe(page, '4h');
         await openNarrowMenu();
         await page.waitForFunction(() => document.querySelector('.layout-unsaved') != null);
         const p = await probe(page);
@@ -268,6 +394,37 @@ export const layouts: Scenario = {
         if ((await nameText()) !== 'Narrow' || auto !== 'false' || p.overflowX) throw new Error('the last open layout did not come back');
       });
       await ctx.screenshot('named-reloaded');
+      await ctx.step('Save as template and the Templates dialog fit the narrow screen; Use opens a new layout', async () => {
+        await menu.getByRole('menuitem', { name: 'Save as template...' }).click();
+        await page.getByRole('dialog').getByLabel('Template name').fill('Four charts');
+        await page.getByRole('dialog').getByRole('button', { name: 'OK' }).click();
+        await page.getByRole('dialog').waitFor({ state: 'detached' });
+        await openNarrowMenu();
+        await menu.getByRole('menuitem', { name: 'Templates...' }).click();
+        const dialog = page.locator('.modal.tpl-dialog');
+        await dialog.getByRole('button', { name: 'Favorite Four charts' }).click();
+        await page.waitForTimeout(150);
+        const box = await dialog.boundingBox();
+        const use = await dialog.getByRole('button', { name: 'Use Four charts' }).boundingBox();
+        const vp = page.viewportSize()!;
+        log.push(`narrow templates: box=${JSON.stringify(box)} use=${JSON.stringify(use)}`);
+        if (!box || box.x < 0 || box.x + box.width > vp.width + 0.5) throw new Error(`the templates dialog overflows: ${JSON.stringify(box)}`);
+        if (!use || use.x + use.width > box.x + box.width) throw new Error('Use is cut off');
+      });
+      await ctx.screenshot('templates');
+      await ctx.step('Use on the narrow screen opens the template as a new layout', async () => {
+        await page.getByRole('button', { name: 'Use Four charts' }).click();
+        // Autosave is off and the 4h change was never saved: leaving asks first, as for any layout switch.
+        await page.getByRole('dialog').getByRole('button', { name: "Don't save" }).click();
+        await page.getByRole('dialog').waitFor({ state: 'detached' });
+        await waitLoaded(4);
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: 'More', exact: true }).click();
+        if ((await nameText()) !== 'Four charts') throw new Error(`name is ${await nameText()}`);
+        log.push(`narrow used: ${JSON.stringify(await savedState())}`);
+      });
+      await page.keyboard.press('Escape');
+      await customGrid();
       await ctx.writeText('checks', `${log.join('\n')}\n`);
       return;
     }
@@ -386,11 +543,11 @@ export const layouts: Scenario = {
       await page.getByRole('dialog', { name: 'Select layout' }).waitFor({ state: 'detached' });
       await waitLoaded(4);
       await openPicker();
-      const heading = await page.locator('.layout-sync-heading').innerText();
+      const heading = await page.locator('.layout-sync .layout-heading').innerText();
       const states: string[] = [];
-      for (const n of ['Symbol', 'Interval', 'Crosshair', 'Time', 'Date range']) states.push(`${n}=${await syncSwitch(n).getAttribute('aria-checked')}`);
+      for (const n of SYNC) states.push(`${n}=${await syncSwitch(n).getAttribute('aria-checked')}`);
       log.push(`sync defaults: ${heading} ${states.join(' ')}`);
-      if (states.join(' ') !== 'Symbol=false Interval=false Crosshair=true Time=false Date range=false') throw new Error(`defaults ${states.join(' ')}`);
+      if (states.join(' ') !== 'Symbol=false Interval=false Crosshair=true Time=false Price scale=false Date range=false') throw new Error(`defaults ${states.join(' ')}`);
       await syncSwitch('Interval').focus();
       await page.keyboard.press('Space');
       if ((await syncSwitch('Interval').getAttribute('aria-checked')) !== 'true') throw new Error('Space did not turn Interval on');
@@ -402,7 +559,7 @@ export const layouts: Scenario = {
       await page.keyboard.press('Escape');
       await page.getByRole('dialog', { name: 'Select layout' }).waitFor({ state: 'detached' });
       await activate(2);
-      await page.locator('.topbar select[title="Timeframe"]').selectOption('1h');
+      await pickTimeframe(page, '1h');
       await page.waitForFunction(() => [...document.querySelectorAll('.chart-cell .legend-title')].every((e) => (e.textContent ?? '').endsWith('1h')));
       await page.waitForTimeout(300);
       const tfs = await timeframes();
@@ -425,14 +582,14 @@ export const layouts: Scenario = {
       await waitLoaded(4);
       await openPicker();
       const states: string[] = [];
-      for (const n of ['Symbol', 'Interval', 'Crosshair', 'Time', 'Date range']) states.push(`${n}=${await syncSwitch(n).getAttribute('aria-checked')}`);
+      for (const n of SYNC) states.push(`${n}=${await syncSwitch(n).getAttribute('aria-checked')}`);
       log.push(`sync reloaded: ${states.join(' ')} timeframes=${(await timeframes()).join('|')}`);
-      if (states.join(' ') !== 'Symbol=false Interval=true Crosshair=true Time=false Date range=false') throw new Error(`after reload ${states.join(' ')}`);
+      if (states.join(' ') !== 'Symbol=false Interval=true Crosshair=true Time=false Price scale=false Date range=false') throw new Error(`after reload ${states.join(' ')}`);
     });
     await ctx.screenshot('sync-reloaded');
 
     /* ----------------------------- named layouts ----------------------------- */
-    await ctx.step('the layout name opens a menu: save, autosave on, copy, rename, download, create, open', async () => {
+    await ctx.step('the layout name opens a menu: search, the open layout, new, save as template, open, templates, then save, autosave, copy, rename, download', async () => {
       await page.mouse.move(2, 2);
       await openMenu();
       const items = (await menu.getByRole('menuitem').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
@@ -440,7 +597,10 @@ export const layouts: Scenario = {
       log.push(`menu: name=${await nameText()} items=${items.join(' | ')} autosave=${auto} state=${JSON.stringify(await savedState())}`);
       if ((await nameText()) !== 'Unnamed') throw new Error('the first layout is not named Unnamed');
       if (auto !== 'true') throw new Error('autosave is not on by default');
-      if (items.join('|') !== 'Save layout Ctrl + S|Make a copy...|Rename...|Download chart data...|Create new layout...|Open layout... .') throw new Error(`items ${items.join('|')}`);
+      const currentRow = items[0];
+      if (!/^Unnamed DEMO[\w-]*, 1h$/.test(currentRow)) throw new Error(`current row ${currentRow}`);
+      if (!(await page.getByRole('searchbox', { name: 'Search layouts' }).evaluate((e) => e === document.activeElement))) throw new Error('the search field is not focused');
+      if (items.join('|') !== `${currentRow}|New layout...|Save as template...|Open layout... .|Templates...|Save layout Ctrl + S|Make a copy...|Rename...|Download chart data...`) throw new Error(`items ${items.join('|')}`);
       if (await page.getByText('Share layout').count()) throw new Error('Share layout is in the menu');
     });
     await ctx.screenshot('menu');
@@ -511,10 +671,10 @@ export const layouts: Scenario = {
       if (solo.cells !== 1) throw new Error(`solo has ${solo.cells} charts`);
       log.push(`solo saved: ${JSON.stringify(await savedState())}`);
       await openMenu();
-      const recent = (await menu.getByRole('menuitem').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()).filter((t) => t.startsWith('Grid'));
+      const recent = (await menu.locator('.lm-recent').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()).filter((t) => t.startsWith('Grid'));
       log.push(`recent: ${recent.join(' | ')}`);
       if (!/^Grid DEMO[\w-]*, 1h$/.test(recent.join(''))) throw new Error(`recent ${recent.join('|')}`);
-      await menu.getByRole('menuitem', { name: /^Grid/ }).click();
+      await menu.locator('.lm-recent', { hasText: 'Grid' }).click();
       await page.locator('.chart-cell').nth(3).waitFor({ state: 'attached' });
       await waitLoaded(4);
       const grid = await probe(page);
@@ -546,9 +706,9 @@ export const layouts: Scenario = {
       check('opened Solo', p);
       if (p.cells !== 1 || (await nameText()) !== 'Solo') throw new Error('Solo did not open');
     });
-    await ctx.step('Create new layout: one chart on the active market', async () => {
+    await ctx.step('New layout: one chart on the active market', async () => {
       await openMenu();
-      await menu.getByRole('menuitem', { name: 'Create new layout...' }).click();
+      await menu.getByRole('menuitem', { name: 'New layout...' }).click();
       await page.getByRole('dialog').getByLabel('Layout name').fill('Fresh');
       await page.getByRole('dialog').getByRole('button', { name: 'OK' }).click();
       await page.getByRole('dialog').waitFor({ state: 'detached' });
@@ -562,7 +722,7 @@ export const layouts: Scenario = {
       await openMenu();
       await menu.getByRole('switch', { name: 'Autosave' }).click();
       await page.keyboard.press('Escape');
-      await page.locator('.topbar select[title="Timeframe"]').selectOption('4h');
+      await pickTimeframe(page, '4h');
       await page.waitForFunction(() => document.querySelector('.layout-unsaved') != null);
       const label = await page.locator('.layout-unsaved').getAttribute('aria-label');
       log.push(`unsaved: label=${label} title=${await nameBtn.getAttribute('title')} state=${JSON.stringify(await savedState())}`);
@@ -572,7 +732,7 @@ export const layouts: Scenario = {
     await ctx.screenshot('unsaved');
     await ctx.step('opening Grid asks first; Cancel stays, Save writes Fresh and leaves', async () => {
       await openMenu();
-      await menu.getByRole('menuitem', { name: /^Grid/ }).click();
+      await menu.locator('.lm-recent', { hasText: 'Grid' }).click();
       const dialog = page.getByRole('dialog');
       const buttons = (await dialog.getByRole('button').allInnerTexts()).filter((t) => t !== '✕');
       log.push(`unsaved dialog: ${buttons.join('|')}`);
@@ -580,7 +740,7 @@ export const layouts: Scenario = {
       await dialog.getByRole('button', { name: 'Cancel' }).click();
       if ((await nameText()) !== 'Fresh') throw new Error('Cancel left the layout');
       await openMenu();
-      await menu.getByRole('menuitem', { name: /^Grid/ }).click();
+      await menu.locator('.lm-recent', { hasText: 'Grid' }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
       await page.locator('.chart-cell').nth(3).waitFor({ state: 'attached' });
       await waitLoaded(4);
@@ -605,6 +765,253 @@ export const layouts: Scenario = {
       if (p.overflowX) throw new Error('horizontal overflow');
     });
     await ctx.screenshot('named-reloaded');
+
+    const templatesDialog = page.locator('.modal.tpl-dialog');
+    const saveAsTemplate = async (name: string) => {
+      await menu.getByRole('menuitem', { name: 'Save as template...' }).click();
+      await page.getByRole('dialog').getByLabel('Template name').fill(name);
+      await page.getByRole('dialog').getByRole('button', { name: 'OK' }).click();
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+    };
+    await ctx.step('the menu search narrows the saved layouts to the matching ones', async () => {
+      const search = menu.getByRole('searchbox', { name: 'Search layouts' });
+      await search.fill('zzz');
+      await menu.getByText('No layouts found').waitFor();
+      await search.fill('sol');
+      const found = (await menu.locator('.lm-recent').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+      log.push(`menu search: ${found.join(' | ')}`);
+      if (found.length !== 1 || !found[0].startsWith('Solo ')) throw new Error(`search found ${found.join('|')}`);
+    });
+    await ctx.screenshot('menu-search');
+    await ctx.step('Save as template starts from the layout name', async () => {
+      await menu.getByRole('searchbox').fill('');
+      await menu.getByRole('menuitem', { name: 'Save as template...' }).click();
+      const field = page.getByRole('dialog').getByLabel('Template name');
+      if ((await field.inputValue()) !== 'Grid') throw new Error(`prefill ${await field.inputValue()}`);
+      await field.fill('Four charts');
+      await page.waitForTimeout(150);
+    });
+    await ctx.screenshot('save-template');
+    await ctx.step('Enter in the menu search opens the first match; save it as a second template', async () => {
+      await page.getByRole('dialog').getByRole('button', { name: 'OK' }).click();
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+      await openMenu();
+      await menu.getByRole('searchbox').fill('sol');
+      await page.keyboard.press('Enter');
+      await waitLoaded(1);
+      if ((await nameText()) !== 'Solo') throw new Error(`Enter opened ${await nameText()}`);
+      await openMenu();
+      await saveAsTemplate('Single chart');
+    });
+    await ctx.step('Templates lists them under Made by you; star one', async () => {
+      await openMenu();
+      await menu.getByRole('menuitem', { name: 'Templates...' }).click();
+      await templatesDialog.getByRole('button', { name: 'Favorite Four charts' }).click();
+      const rows = (await templatesDialog.locator('.tpl-row').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+      log.push(`templates: ${rows.join(' | ')}`);
+      if (rows.length !== 2 || !/^Four charts DEMO[\w-]*, \w+ · 4 charts Use$/.test(rows[0])) throw new Error(`rows ${rows.join('|')}`);
+      await templatesDialog.locator('.tpl-row').first().hover();
+      await page.waitForTimeout(250);
+    });
+    await ctx.screenshot('templates');
+    await ctx.step('Favorite templates holds the starred one; My layouts lists the saved layouts', async () => {
+      await templatesDialog.getByRole('button', { name: 'Favorite templates' }).click();
+      const n = await templatesDialog.locator('.tpl-row').count();
+      if (n !== 1) throw new Error(`${n} favorites`);
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(150);
+    });
+    await ctx.screenshot('templates-favorites');
+    await ctx.step('search filters the shown section', async () => {
+      await templatesDialog.getByRole('button', { name: 'My layouts' }).click();
+      const all = await templatesDialog.locator('.tpl-row').count();
+      await templatesDialog.getByRole('searchbox').fill('fre');
+      const found = await templatesDialog.locator('.tpl-row').count();
+      log.push(`my layouts: all=${all} search=${found}`);
+      if (all !== 3 || found !== 1) throw new Error(`layouts ${all}, found ${found}`);
+      await templatesDialog.getByRole('searchbox').fill('');
+    });
+    await ctx.screenshot('templates-layouts');
+    await ctx.step('rename and delete a template from its row', async () => {
+      await templatesDialog.getByRole('button', { name: 'Made by you' }).click();
+      await templatesDialog.getByRole('button', { name: 'Rename Single chart' }).click();
+      await page.getByRole('dialog').getByLabel('Template name').fill('Scalp');
+      await page.keyboard.press('Enter');
+      await templatesDialog.getByRole('button', { name: 'Delete Scalp' }).click();
+      await templatesDialog.getByRole('alert').getByRole('button', { name: 'Delete' }).click();
+      const n = await templatesDialog.locator('.tpl-row').count();
+      if (n !== 1) throw new Error(`${n} templates after delete`);
+    });
+    await ctx.step('Use opens the template as a new layout named after it', async () => {
+      await templatesDialog.getByRole('button', { name: 'Use Four charts' }).click();
+      await templatesDialog.waitFor({ state: 'detached' });
+      await page.locator('.chart-cell').nth(3).waitFor({ state: 'attached' });
+      await waitLoaded(4);
+      const p = await probe(page);
+      check('template used', p, ` name=${await nameText()} state=${JSON.stringify(await savedState())}`);
+      if (p.cells !== 4 || (await nameText()) !== 'Four charts') throw new Error('the template did not open as a new layout');
+    });
+    await ctx.screenshot('template-used');
+    await ctx.step('open the layout menu again', openMenu);
+
+    await ctx.step('close the layout menu', async () => {
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'detached' });
+    });
+    await customGrid();
+
+    /** Drags the main price scale of chart `i` by `dy` px. */
+    const dragScale = async (i: number, dy: number) => {
+      const axis = await cells.nth(i).locator('table tr:first-child td:last-child').first().boundingBox();
+      if (!axis) throw new Error('no price axis');
+      await page.mouse.move(axis.x + axis.width / 2, axis.y + axis.height * 0.4);
+      await page.mouse.down();
+      await page.mouse.move(axis.x + axis.width / 2, axis.y + axis.height * 0.4 + dy, { steps: 8 });
+      await page.mouse.up();
+      await page.mouse.move(2, 2);
+    };
+    const alike = (slack = 0) => page.waitForFunction(AXES_ALIKE, slack, { timeout: 5000 });
+    await ctx.step('two charts of one market with Price scale off: a drag moves only its own scale', async () => {
+      // one market on one chart, then a second copied from it; both reload onto the same default window
+      await activate(0);
+      await setSymbol('DEMO');
+      await openPicker();
+      await pick('1 chart').click();
+      await waitLoaded(1);
+      await openPicker();
+      await pick('2 charts side by side').click();
+      await waitLoaded(2);
+      await page.waitForTimeout(800);
+      // the countdown labels on the axis tick on their own clocks, so the two axes are compared without them
+      const prefs = (await ctx.settings.get('prefs.v1')) as Record<string, unknown>;
+      await ctx.settings.put('prefs.v1', { ...prefs, barCountdown: false });
+      await page.reload();
+      await page.locator('.chart-cell').nth(1).waitFor({ state: 'attached' });
+      await waitLoaded(2);
+      await page.mouse.move(2, 2);
+      await alike();
+      await dragScale(0, 90);
+      await page.waitForTimeout(400);
+      if (await page.evaluate(AXES_ALIKE, 1)) throw new Error('the drag did not move chart 1 alone');
+    });
+    await ctx.step('Price scale on: dragging a scale moves the other to the same prices', async () => {
+      await openPicker();
+      await syncSwitch('Price scale').click();
+      if ((await syncSwitch('Price scale').getAttribute('aria-checked')) !== 'true') throw new Error('Price scale did not turn on');
+      await page.locator('.layout-sync-hint').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await ctx.screenshot('price-scale-switch');
+      await page.keyboard.press('Escape');
+      await dragScale(1, 60);
+      await alike();
+      log.push('price scale: linear drag alike');
+    });
+    await ctx.step('the log mode follows, and so does a range on the log scale', async () => {
+      const box = await cells.nth(0).locator('table tr:first-child td:last-child').first().boundingBox();
+      if (!box) throw new Error('no price axis');
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.getByTitle('Logarithmic scale').click();
+      await alike(1);
+      await dragScale(0, -70);
+      await alike(1);
+      log.push('price scale: log mode and drag alike');
+    });
+    await ctx.screenshot('price-scale-sync');
+    await ctx.step('a double click on one scale fits both again', async () => {
+      const box = await cells.nth(1).locator('table tr:first-child td:last-child').first().boundingBox();
+      if (!box) throw new Error('no price axis');
+      await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height * 0.4);
+      await page.mouse.move(2, 2);
+      await alike();
+      log.push('price scale: auto again alike');
+    });
+
+    /* ------------------------- Look and Copy indicators ------------------------- */
+    await ctx.step('a fresh one-chart layout: Standard is selected and there is nothing to copy to', async () => {
+      // leave the app first, so none of its pending writes lands after the reset
+      await page.waitForTimeout(800);
+      await page.goto('about:blank');
+      await ctx.settings.put('layout.v1', null);
+      await ctx.settings.put('savedLayouts.v1', null);
+      await ctx.settings.put('prefs.v1', { providerId: 'demo', symbol: 'DEMO', timeframe: '1d' });
+      await page.goto('/');
+      await ctx.waitForChart();
+      await openPicker();
+      if ((await lookCard('Standard').getAttribute('aria-checked')) !== 'true') throw new Error('Standard is not selected');
+      if (!(await copyButton.isDisabled())) throw new Error('Copy is enabled with one chart');
+      await pick('2 charts side by side').click();
+      await waitLoaded(2);
+      await activate(1);
+      await setSymbol('DEMO-BEAR');
+      await activate(0);
+      await openPicker();
+      await lookFits();
+      if (await copyButton.isDisabled()) throw new Error('Copy is disabled with two charts');
+      await page.waitForTimeout(300);
+    });
+    await ctx.screenshot('look-picker');
+    await ctx.step('two charts in Standard show their own legends and toolbars', async () => {
+      await closePicker();
+      const buttons = await scaleButtons();
+      const standard = await chrome();
+      log.push(`look standard: ${JSON.stringify(standard)} scaleButtons=${buttons}`);
+      if (standard.head !== 2 || standard.toolbar !== 2 || buttons !== 1 || standard.rows < 2 || standard.axis !== 2) throw new Error(`Standard: ${JSON.stringify(standard)} buttons=${buttons}`);
+    });
+    await ctx.screenshot('look-standard');
+    await ctx.step('Clean strips each chart down to its plot and scales', async () => {
+      await openPicker();
+      await lookCard('Clean').click();
+      await closePicker();
+      const buttons = await scaleButtons();
+      const clean = await chrome();
+      log.push(`look clean: ${JSON.stringify(clean)} scaleButtons=${buttons}`);
+      if (clean.head || clean.rows || clean.panes || buttons || clean.toolbar || clean.axis !== 2) throw new Error(`Clean: ${JSON.stringify(clean)} buttons=${buttons}`);
+    });
+    await ctx.screenshot('look-clean');
+    await ctx.step('one chart in Clean looks like Standard', async () => {
+      await openPicker();
+      await pick('1 chart').click();
+      await waitLoaded(1);
+      const one = await chrome();
+      log.push(`look clean, one chart: ${JSON.stringify(one)}`);
+      if (one.head !== 1 || one.toolbar !== 1 || (await scaleButtons()) !== 1 || !one.rows) throw new Error(`one chart: ${JSON.stringify(one)}`);
+      await openPicker();
+      await pick('2 charts side by side').click();
+      await waitLoaded(2);
+    });
+    await ctx.step('Clean is still selected after a reload; the arrow keys move back to Standard', async () => {
+      await page.waitForTimeout(800);
+      await page.reload();
+      await page.locator('.chart-grid.clean .chart-cell').nth(1).waitFor();
+      await waitLoaded(2);
+      await openPicker();
+      if ((await lookCard('Clean').getAttribute('aria-checked')) !== 'true') throw new Error('Clean did not come back');
+      await lookCard('Clean').focus();
+      await page.keyboard.press('ArrowLeft');
+      if ((await lookCard('Standard').getAttribute('aria-checked')) !== 'true') throw new Error('ArrowLeft did not choose Standard');
+      await closePicker();
+    });
+    const rsiOn = (i: number) => cells.nth(i).locator('.pane-legend', { hasText: 'RSI' });
+    await ctx.step('Copy indicators gives chart 2 the RSI added on chart 1, and it stays after a reload', async () => {
+      await activate(0);
+      await addIndicatorFromBrowser(page, 'rsi', false);
+      await rsiOn(0).waitFor();
+      if (await rsiOn(1).count()) throw new Error('chart 2 has an RSI before the copy');
+      await openPicker();
+      await copyButton.click();
+      await page.getByText('Indicators copied to 1 chart').first().waitFor();
+      await closePicker();
+      await rsiOn(1).waitFor();
+      await page.waitForTimeout(800);
+      await page.reload();
+      await page.locator('.chart-cell').nth(1).waitFor({ state: 'attached' });
+      await waitLoaded(2);
+      await rsiOn(1).waitFor();
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(400);
+    });
+    await ctx.screenshot('copy-indicators');
+    await layoutTabs(ctx, log);
     await ctx.writeText('checks', `${log.join('\n')}\n`);
   },
 };

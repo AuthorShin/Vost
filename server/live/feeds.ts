@@ -6,9 +6,13 @@
 import { catalogEntry } from '../../shared/providerCatalog.ts';
 import type { Candle, LiveLogEvent } from '../../shared/market.ts';
 import { COINBASE_GRANULARITY } from '../providers/coinbase.ts';
+import { OKX_VOLUME_FIELD, type OkxMarket } from '../providers/okx.ts';
+import type { BybitMarket } from '../providers/bybit.ts';
 import type { FetchFn } from '../providers/upstream.ts';
 import { coinbaseCandleFeed } from './coinbaseCandles.ts';
+import { gateFeed } from './gateFeed.ts';
 import { hyperliquidFeed } from './hyperliquidFeed.ts';
+import { mexcFeed } from './mexcFeed.ts';
 import type { Timers } from './socket.ts';
 
 export interface ParsedKline {
@@ -17,16 +21,19 @@ export interface ParsedKline {
 }
 
 /** What a feed gets each time its socket opens: output that dies with that connection. */
-export interface FeedOpenContext {
-  /** Publishes candles; a no-op once this connection closed or a newer one opened. */
-  emit(items: ParsedKline[]): void;
+export interface FeedOpenContext<T = ParsedKline> {
+  /** Publishes items (candles, for a kline feed); a no-op once this connection closed or a newer one opened. */
+  emit(items: T[]): void;
   log(severity: LiveLogEvent['severity'], text: string): void;
   timers: Timers;
   /** Registers `fn` to run once when this connection ends (closed, dropped or replaced). */
   onClose(fn: () => void): void;
+  /** Sends a message on this connection's socket; a no-op once it closed or a newer one opened. */
+  send(data: string): void;
 }
 
-export interface LiveFeed {
+/** One upstream stream; `T` is what its frames turn into (candles unless said otherwise). */
+export interface LiveFeed<T = ParsedKline> {
   url: string;
   /** Mirror host tried after `fallbackAfter` failed attempts. */
   fallbackUrl?: string;
@@ -40,10 +47,12 @@ export interface LiveFeed {
   /** Keepalive: send `ping` every `pingMs` while open. */
   pingMs?: number;
   ping?: string;
-  /** Maps one raw frame to zero or more candles; may throw on a malformed frame. */
-  parse: (raw: string) => ParsedKline[];
+  /** Maps one raw frame to zero or more items; may throw on a malformed frame. */
+  parse: (raw: string) => T[];
+  /** The same for one binary frame. Set only by feeds whose exchange pushes binary data; `parse` then gets just the text frames. */
+  parseBinary?: (data: Uint8Array) => T[];
   /** Runs on every open (first connect and each reconnect), after `subscribe` was sent. */
-  onOpen?: (ctx: FeedOpenContext) => void;
+  onOpen?: (ctx: FeedOpenContext<T>) => void;
 }
 
 export interface LiveFeedDeps {
@@ -106,7 +115,7 @@ export const KRAKEN_INTERVALS: Record<string, number> = {
 
 /** Websocket v2 symbol (`BTC/USD`) for a REST pair name (`XBTUSD`). */
 export function krakenWsSymbol(pair: string): string {
-  const p = pair.replace(/^XBT/, 'BTC').replace(/XBT$/, 'BTC');
+  const p = pair.replace(/^XBT/, 'BTC').replace(/XBT$/, 'BTC').replace(/^XDG/, 'DOGE');
   const m = /^(.+?)(USDT|USDC|USD|EUR|GBP|CAD|AUD|JPY|CHF|BTC|ETH)$/.exec(p);
   return m ? `${m[1]}/${m[2]}` : p;
 }
@@ -175,26 +184,56 @@ export const OKX_BARS: Record<string, string> = {
   '1M': '1M',
 };
 
-const okxRowToCandle = (r: string[]): Candle => ({
+const okxRowToCandle = (r: string[], market: OkxMarket): Candle => ({
   time: Math.floor(Number(r[0]) / 1000),
   open: Number(r[1]),
   high: Number(r[2]),
   low: Number(r[3]),
   close: Number(r[4]),
-  volume: Number(r[5]),
+  volume: Number(r[OKX_VOLUME_FIELD[market]]),
 });
 
 /** Frame from the `candle<bar>` channel; the last field of a row is `confirm` ('1' = closed). */
-export function parseOkxWs(raw: string): ParsedKline[] {
+export function parseOkxWs(raw: string, market: OkxMarket = 'SPOT'): ParsedKline[] {
   if (raw === 'pong') return [];
   const msg = JSON.parse(raw) as { arg?: { channel?: string }; data?: string[][] };
   if (!msg.arg?.channel?.startsWith('candle') || !Array.isArray(msg.data)) return [];
-  return msg.data.map((r) => ({ candle: okxRowToCandle(r), closed: r[8] === '1' }));
+  return msg.data.map((r) => ({ candle: okxRowToCandle(r, market), closed: r[8] === '1' }));
 }
 
 /* --------------------------------- lookup --------------------------------- */
 
 const unsupported = (timeframe: string): FeedResult => ({ error: `Live data does not support ${timeframe}` });
+
+function bybitFeed(market: BybitMarket, symbol: string, timeframe: string): FeedResult {
+  const interval = BYBIT_INTERVALS[timeframe];
+  if (!interval) return unsupported(timeframe);
+  return {
+    feed: {
+      url: `wss://stream.bybit.com/v5/public/${market}`,
+      subscribe: JSON.stringify({ op: 'subscribe', args: [`kline.${interval}.${symbol}`] }),
+      pingMs: 20000,
+      ping: JSON.stringify({ op: 'ping' }),
+      parse: parseBybitWs,
+    },
+  };
+}
+
+function okxFeed(market: OkxMarket, symbol: string, timeframe: string): FeedResult {
+  const bar = OKX_BARS[timeframe];
+  if (!bar) return unsupported(timeframe);
+  // The business socket serves every instrument type, so a spot id would otherwise stream as a perpetual.
+  if (market === 'SWAP' && !symbol.endsWith('-SWAP')) return { error: `${symbol} is not an OKX Perps symbol` };
+  return {
+    feed: {
+      url: 'wss://ws.okx.com/ws/v5/business',
+      subscribe: JSON.stringify({ op: 'subscribe', args: [{ channel: `candle${bar}`, instId: symbol }] }),
+      pingMs: 20000,
+      ping: 'ping',
+      parse: (raw) => parseOkxWs(raw, market),
+    },
+  };
+}
 
 /** `symbol` is the trimmed, upper-cased symbol as the provider's REST API spells it. */
 export function liveFeed(provider: string, symbol: string, timeframe: string, deps: LiveFeedDeps = {}): FeedResult {
@@ -223,32 +262,26 @@ export function liveFeed(provider: string, symbol: string, timeframe: string, de
         },
       };
     }
-    case 'bybit': {
-      const interval = BYBIT_INTERVALS[timeframe];
+    case 'binance-perps': {
+      const interval = BINANCE_INTERVALS[timeframe];
       if (!interval) return unsupported(timeframe);
-      return {
-        feed: {
-          url: 'wss://stream.bybit.com/v5/public/spot',
-          subscribe: JSON.stringify({ op: 'subscribe', args: [`kline.${interval}.${symbol}`] }),
-          pingMs: 20000,
-          ping: JSON.stringify({ op: 'ping' }),
-          parse: parseBybitWs,
-        },
-      };
+      // The futures streams live under /market (the bare /ws path sends nothing), and have no mirror host.
+      return { feed: { url: `wss://fstream.binance.com/market/ws/${symbol.toLowerCase()}@kline_${interval}`, parse: parseBinanceWs } };
     }
-    case 'okx': {
-      const bar = OKX_BARS[timeframe];
-      if (!bar) return unsupported(timeframe);
-      return {
-        feed: {
-          url: 'wss://ws.okx.com:8443/ws/v5/business',
-          subscribe: JSON.stringify({ op: 'subscribe', args: [{ channel: `candle${bar}`, instId: symbol }] }),
-          pingMs: 20000,
-          ping: 'ping',
-          parse: parseOkxWs,
-        },
-      };
+    case 'mexc': {
+      const feed = mexcFeed(symbol, timeframe);
+      return feed ? { feed } : unsupported(timeframe);
     }
+    case 'gate': {
+      const feed = gateFeed(symbol, timeframe);
+      return feed ? { feed } : unsupported(timeframe);
+    }
+    case 'bybit':
+    case 'bybit-perps':
+      return bybitFeed(provider === 'bybit' ? 'spot' : 'linear', symbol, timeframe);
+    case 'okx':
+    case 'okx-perps':
+      return okxFeed(provider === 'okx' ? 'SPOT' : 'SWAP', symbol, timeframe);
     case 'coinbase': {
       const granularity = COINBASE_GRANULARITY[timeframe];
       if (!granularity) return unsupported(timeframe);

@@ -1,5 +1,5 @@
 /**
- * The chart layouts: the 55 arrangements of 1 to 16 charts (as in docs/reference/layouts/picker.png), the saved
+ * The chart layouts: the 56 arrangements of 1 to 16 charts (as in docs/reference/layouts/picker.png), the saved
  * layout (`layout.v1`) with its sanitizing parse, and the track-size helpers the grid's dividers use.
  * Pure: no React, no storage.
  */
@@ -95,7 +95,7 @@ export const ARRANGEMENTS: readonly Arrangement[] = [
   grid(4, 2), grid(2, 4), cols(8), rows(8),
   grid(3, 3), rowBands(5, 4), cols(9), rows(9),
   grid(5, 2), cols(10), rows(10),
-  grid(6, 2), grid(3, 4), cols(12),
+  grid(6, 2), grid(3, 4), grid(4, 3), cols(12),
   grid(7, 2),
   grid(8, 2), grid(4, 4),
 ];
@@ -110,6 +110,18 @@ const byId = new Map(ARRANGEMENTS.map((a) => [a.id, a]));
 
 export function getArrangement(id: unknown): Arrangement | undefined {
   return typeof id === 'string' ? byId.get(id) : undefined;
+}
+
+/** The picker's Trinity group: three columns, then three columns by two rows. */
+export const TRINITY_IDS: readonly string[] = ['cols-3', 'grid-3x2'];
+
+/** The side of the picker's Custom grid. */
+export const CUSTOM_GRID = 4;
+
+/** The arrangement of an equal grid of `c` columns by `r` rows, each 1 to {@link CUSTOM_GRID}. */
+export function customArrangementId(c: number, r: number): string {
+  if (r === 1) return c === 1 ? 'single' : `cols-${c}`;
+  return c === 1 ? `rows-${r}` : `grid-${c}x${r}`;
 }
 
 export function arrangementsWithCount(count: number): Arrangement[] {
@@ -243,11 +255,21 @@ export interface LayoutSync {
   crosshair: boolean;
   time: boolean;
   dateRange: boolean;
+  priceScale: boolean;
 }
 
-export const SYNC_KEYS = ['symbol', 'interval', 'crosshair', 'time', 'dateRange'] as const satisfies ReadonlyArray<keyof LayoutSync>;
+export const SYNC_KEYS = ['symbol', 'interval', 'crosshair', 'time', 'dateRange', 'priceScale'] as const satisfies ReadonlyArray<keyof LayoutSync>;
 
-export const DEFAULT_SYNC: LayoutSync = { symbol: false, interval: false, crosshair: true, time: false, dateRange: false };
+export const DEFAULT_SYNC: LayoutSync = { symbol: false, interval: false, crosshair: true, time: false, dateRange: false, priceScale: false };
+
+/** The sync flags as a layout record keeps them. */
+export type SyncRecord = Omit<LayoutSync, 'priceScale'> & { priceScale?: boolean };
+
+/** `priceScale` is written only when on, so layouts saved before it existed compare equal. */
+export function syncRecord(sync: LayoutSync): SyncRecord {
+  const { priceScale, ...rest } = sync;
+  return priceScale ? { ...rest, priceScale } : rest;
+}
 
 /** Reads saved sync flags field by field; a missing or non-boolean field takes its default. */
 export function sanitizeSync(raw: unknown): LayoutSync {
@@ -255,6 +277,14 @@ export function sanitizeSync(raw: unknown): LayoutSync {
   const out = { ...DEFAULT_SYNC };
   for (const k of SYNC_KEYS) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean;
   return out;
+}
+
+/** How much of its own chrome each chart shows; Clean only takes effect with two or more charts side by side. */
+export type LayoutLook = 'standard' | 'clean';
+
+/** Reads a saved look; anything but Clean is Standard. */
+export function sanitizeLook(raw: unknown): LayoutLook {
+  return raw === 'clean' ? 'clean' : 'standard';
 }
 
 /** One chart of a layout record: its id and the fields that belong to one chart. */
@@ -270,6 +300,11 @@ export interface LayoutChartRecord {
   btRange?: unknown;
   /** Written only when not linear, so layouts saved before it existed compare equal. */
   priceScaleMode?: unknown;
+  /** Written only when not Candle, for the same reason. */
+  chartType?: unknown;
+  /** Written only when not the defaults, for the same reason. */
+  footprintSettings?: unknown;
+  tpoSettings?: unknown;
 }
 
 /** The record `layout.v1` holds, and each named layout keeps as its snapshot. */
@@ -279,7 +314,9 @@ export interface LayoutRecord {
   activeChartId: string;
   charts: LayoutChartRecord[];
   sizes: LayoutSizes;
-  sync: LayoutSync;
+  sync: SyncRecord;
+  /** Written only when Clean, so layouts saved before it existed compare equal. */
+  look?: 'clean';
 }
 
 /** What a valid saved layout holds; the per-chart records are checked field by field by the caller. */
@@ -289,6 +326,7 @@ export interface ParsedLayout {
   charts: Array<Record<string, unknown>>;
   sizes: LayoutSizes;
   sync: LayoutSync;
+  look: LayoutLook;
 }
 
 /**
@@ -312,5 +350,5 @@ export function parseLayout(raw: unknown): ParsedLayout | null {
     charts.push(c as Record<string, unknown>);
   }
   const activeChartId = typeof r.activeChartId === 'string' && seen.has(r.activeChartId) ? r.activeChartId : (charts[0].id as string);
-  return { arrangement, activeChartId, charts, sizes: sanitizeSizes(r.sizes, arrangement), sync: sanitizeSync(r.sync) };
+  return { arrangement, activeChartId, charts, sizes: sanitizeSizes(r.sizes, arrangement), sync: sanitizeSync(r.sync), look: sanitizeLook(r.look) };
 }

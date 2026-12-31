@@ -5,27 +5,35 @@
  *
  * `prefs.v1` stays one flat object: the app writes the active chart's fields together with its own.
  */
+import { toPrefixed } from '../../../shared/symbolPrefixes.ts';
 import { DEFAULT_BAR_POS, sanitizeBarPos, sanitizeCursorKind, sanitizeFavorites, sanitizeLastTool, type BarPos, type CursorKind } from '../lib/drawingRail';
 import { create } from 'zustand';
-import { DEFAULT_THEME_ID, isThemeId, setTheme as setActiveTheme } from '../lib/theme';
+import { setMode as setActiveMode, setPalette as setActivePalette } from '../lib/theme';
+import { DEFAULT_MODE_ID, DEFAULT_PALETTE_ID, isModeId, isPaletteId, type ModeId, type PaletteId } from '../../../shared/themes.ts';
 import type { Dataset } from '../types';
 import { uid } from '../types';
 import { appendMessage, markAllRead, type InboxMessage, type MessageSeverity } from '../lib/messages';
 import { sourceBase } from '../../../shared/timeframes.ts';
 import { getProvider, providers, type SymbolSuggestion } from '../lib/providers';
 import { loadJson, saveJson, debounce, removeKey, flushStorage, onStorageOutage, onSettingChanged, takeMigrationNotice } from '../lib/storage';
+import { copyIndicatorsToCharts } from '../lib/copyIndicators';
 import { browserTimeZone, isValidTimeZone } from '../lib/time';
 import type { SyncChange } from '../lib/layoutSync';
 import { sanitizeTimeRange } from '../lib/timeRange';
+import { sanitizeIndicatorFavorites } from '../lib/indicatorCatalog';
 import * as wl from '../lib/watchlist';
 import { sanitizePriceScaleMode } from '../lib/priceScaleMode';
+import { sanitizeChartType } from '../lib/chartTypes';
+import { isDefaultFootprintSettings, sanitizeFootprintSettings } from '../lib/footprintSettings';
+import { isDefaultTpoSettings, sanitizeTpoSettings } from '../lib/tpoSettings';
 import { DOCK_DEFAULT, PINE_DEFAULT, SIDEBAR_DEFAULT, sanitizeStoredSize } from '../lib/paneSizes';
 import {
   DEFAULT_ARRANGEMENT_ID,
   LAYOUT_KEY,
   LAYOUT_VERSION,
   DEFAULT_SYNC,
-  sanitizeSync,
+  sanitizeSync, syncRecord,
+  type LayoutLook,
   type LayoutSync,
   evenSizes,
   getArrangement,
@@ -37,22 +45,30 @@ import {
 } from '../lib/layouts';
 import type { HistoryLoading } from '../lib/historyPaging';
 import * as sl from '../lib/savedLayouts';
+import type { ScopeKind } from '../lib/drawings';
+import * as lt from '../lib/layoutTemplates';
+import { DEFAULT_SHOWN_TABS, sanitizeShownTabs, type DockTab, type OptionalDockTab } from '../lib/dockTabs';
 import { createChartStore, defaultChartInitial, type ChartEnv, type ChartInitial, type ChartStore } from './chart';
 import type { IndicatorDefault, IndicatorKind, IndicatorSpec } from '../lib/indicatorCompute';
-import { cleanIndicatorDefault, sanitizeIndicatorDefaults, sanitizeIndicatorSpecs } from '../lib/indicatorSettings';
+import { cleanIndicatorDefault, sanitizeIndicatorDefaults, sanitizeIndicatorSpecs, cleanIndicatorTemplate, sanitizeIndicatorTemplates, type IndicatorTemplate, type IndicatorTemplates } from '../lib/indicatorSettings';
 import type { BacktestConfig } from '../lib/backtest/types';
 import { sanitizePineRoles, withoutSources } from '../lib/backtest/pineRole';
 import { handoffSettingsText, type Handoff } from '../lib/backtestHandoff';
 import { DEFAULT_PARAMS, getStrategy } from '../lib/backtest/strategies';
 import type { Interval } from '../types';
 import { servable, MAX_CUSTOM_TIMEFRAMES, sanitizeCustomTimeframes } from '../lib/customTimeframes';
+import { DEFAULT_INTERVAL_FAVORITES, sanitizeIntervalFavorites } from '../lib/intervalPicker';
 import { sanitizeArmed, sanitizeRecent, withRecent } from '../lib/iconSets/prefs';
 import { isGlyphKind } from '../lib/iconSets/types';
+import { sanitizeRecentColors } from '../lib/toolbarPickers';
 import { sanitizeDefaults } from '../lib/drawingStyle';
 import { toolSettings } from '../components/chart/tools';
 import { canonicalInterval } from '../../../shared/market.ts';
 import type { TimeRange } from '../lib/timeRange';
 import { sanitizeJobSetting, type JobSetting } from '../lib/benchmark';
+import type { Grouping } from '../lib/domLadder';
+import { DEFAULT_DOM_SETTINGS, sanitizeDomGroupings, sanitizeDomSettings, withDomGrouping, type DomGroupings, type DomSettings } from '../lib/domSettings';
+import { DEFAULT_TAPE_SETTINGS, sanitizeTapeSettings, type TapeSettings } from '../lib/tapeSettings';
 
 
 export interface Toast {
@@ -66,7 +82,7 @@ function toastSource(text: string): string {
   return 'Data';
 }
 
-export type DockTab = 'backtest' | 'optimizer' | 'results';
+export type { DockTab };
 
 
 interface Prefs {
@@ -80,21 +96,42 @@ interface Prefs {
   timeZone?: string;
   btRange?: TimeRange;
   priceScaleMode?: unknown;
+  chartType?: unknown;
+  footprintSettings?: unknown;
+  tpoSettings?: unknown;
   sidebarWidth?: number;
   pineWidth?: number;
   dockHeight?: number;
+  /** The optional trading tabs the dock shows (see lib/dockTabs). */
+  dockShownTabs?: unknown;
   sidePanel?: SidePanelSection;
   sidePanelCollapsed?: boolean;
   drawingMagnet?: boolean;
   drawingMagnetStrength?: 'weak' | 'strong';
   drawingsLocked?: boolean;
   drawingStayMode?: boolean;
+  drawingDrawByHolding?: boolean;
+  drawingToolbarAfter?: boolean;
+  drawingNewScope?: ScopeKind;
   drawingsHidden?: boolean;
   /** The style new drawings of a tool start with, per tool id (see lib/drawingStyle). */
   drawingDefaults?: Record<string, Record<string, unknown>>;
+  /** The drawing toolbar's recent colours, newest first. */
+  drawingRecentColors?: string[];
   /** The params and hidden timeframe kinds a new indicator of a kind starts with, per kind (see lib/indicatorSettings). */
   indicatorDefaults?: Record<string, IndicatorDefault>;
+  /** Named indicator settings, per built-in kind or Pine script title (see lib/indicatorSettings). */
+  indicatorTemplates?: IndicatorTemplates;
   drawingFavorites?: string[];
+  intervalFavorites?: Interval[];
+  /** The indicator browser's starred entries (ids of lib/indicatorCatalog). */
+  indicatorFavorites?: string[];
+  /** The DOM ladder's columns, marks and theme (see lib/domSettings). */
+  domSettings?: DomSettings;
+  /** The Tape view's speed, prints and what it shows (see lib/tapeSettings). */
+  tapeSettings?: TapeSettings;
+  /** The DOM ladder's grouping per market. */
+  domGrouping?: DomGroupings;
   drawingLastTool?: Record<string, string>;
   glyphArmed?: Record<string, string>;
   glyphRecent?: Record<string, string[]>;
@@ -103,7 +140,8 @@ interface Prefs {
   buildTimeframes?: boolean;
   historyLoading?: HistoryLoading;
   barCountdown?: boolean;
-  theme?: string;
+  mode?: ModeId;
+  palette?: PaletteId;
   highLowLabels?: boolean;
   pineHigherBars?: 'forming' | 'finished';
   jobPlace?: JobSetting;
@@ -113,8 +151,8 @@ interface Prefs {
 }
 
 /** The sections of the right-hand side panel; one shows at a time. */
-export type SidePanelSection = 'watchlist' | 'data' | 'indicators' | 'objects' | 'assistant';
-const SIDE_PANEL_SECTIONS: readonly SidePanelSection[] = ['watchlist', 'data', 'indicators', 'objects', 'assistant'];
+export type SidePanelSection = 'watchlist' | 'data' | 'indicators' | 'options' | 'orderbook' | 'objects' | 'alerts' | 'assistant';
+const SIDE_PANEL_SECTIONS: readonly SidePanelSection[] = ['watchlist', 'data', 'indicators', 'options', 'orderbook', 'objects', 'alerts', 'assistant'];
 
 
 const PREFS_KEY = 'prefs.v1';
@@ -122,12 +160,20 @@ const PREFS_KEY = 'prefs.v1';
 /** A stored model name the server would take (at most 200 characters), else none. */
 const sanitizeModel = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 && v.length <= 200 ? v : null);
 
-/** A stored theme id as a known one; anything else is the default theme. */
-const sanitizeTheme = (v: unknown): string => (isThemeId(v) ? v : DEFAULT_THEME_ID);
+/** A stored colour mode as a known one; anything else is the default mode. */
+const sanitizeMode = (v: unknown): ModeId => (isModeId(v) ? v : DEFAULT_MODE_ID);
 
-/** Applies the saved theme (registry and `data-theme`); the page calls it once storage is ready, before it mounts. */
+/** A stored chart palette as a known one; anything else is the default palette. */
+const sanitizePalette = (v: unknown): PaletteId => (isPaletteId(v) ? v : DEFAULT_PALETTE_ID);
+
+/**
+ * Applies the saved colour mode and chart palette (`data-mode`, `data-palette`); the page calls it once storage is ready,
+ * before it mounts. A saved `theme` of an older version does not count: there is one look.
+ */
 export function applyStoredTheme(): void {
-  setActiveTheme(sanitizeTheme(loadJson<Prefs>(PREFS_KEY, defaultPrefs).theme));
+  const prefs = loadJson<Prefs>(PREFS_KEY, defaultPrefs);
+  setActiveMode(sanitizeMode(prefs.mode));
+  setActivePalette(sanitizePalette(prefs.palette));
 }
 const DATASETS_KEY = 'datasets.v1';
 const MAX_PERSISTED_DATASETS_BYTES = 4_500_000;
@@ -152,7 +198,7 @@ function sanitizeBtRoles(config: BacktestConfig): BacktestConfig {
 }
 
 /** A chart's starting state from a saved record (`prefs.v1`, or one chart of `layout.v1`); bad fields fall back. */
-function chartInitialFrom(p: Partial<Prefs>): ChartInitial {
+function chartInitialFrom(p: Partial<Prefs>, custom: readonly Interval[]): ChartInitial {
   // A chart left on a provider that is gone opens on the default market, not on a fallback with the old symbol.
   const known = providers.some((x) => x.id === p.providerId);
   return {
@@ -160,19 +206,39 @@ function chartInitialFrom(p: Partial<Prefs>): ChartInitial {
     symbol: known ? (p.symbol ?? defaultPrefs.symbol) : defaultPrefs.symbol,
     timeframe: known ? (typeof p.timeframe === 'string' && canonicalInterval(p.timeframe) === p.timeframe ? p.timeframe : defaultPrefs.timeframe) : defaultPrefs.timeframe,
     bars: p.bars ?? defaultPrefs.bars,
-    indicators: Array.isArray(p.indicators) && p.indicators.length > 0 ? sanitizeIndicatorSpecs(p.indicators) : defaultPrefs.indicators,
+    indicators: Array.isArray(p.indicators) && p.indicators.length > 0 ? sanitizeIndicatorSpecs(p.indicators, custom) : defaultPrefs.indicators,
     btConfig: sanitizeBtRoles({ ...defaultPrefs.btConfig, ...(p.btConfig ?? {}) }),
     showTrades: p.showTrades ?? true,
     btRange: sanitizeTimeRange(p.btRange),
     priceScaleMode: sanitizePriceScaleMode(p.priceScaleMode),
+    chartType: sanitizeChartType(p.chartType),
+    footprintSettings: sanitizeFootprintSettings(p.footprintSettings),
+    tpoSettings: sanitizeTpoSettings(p.tpoSettings),
   };
+}
+
+/**
+ * A kept layout's indicators read as the charts read them, so a layout saved in an older shape does not count as
+ * changed against the chart that was opened from it.
+ */
+function sanitizeLayoutIndicators(layout: LayoutRecord, custom: readonly Interval[]): LayoutRecord {
+  return { ...layout, charts: layout.charts.map((c) => (Array.isArray(c.indicators) ? { ...c, indicators: sanitizeIndicatorSpecs(c.indicators, custom) } : c)) };
+}
+
+function sanitizeSavedIndicators(saved: sl.SavedLayoutsState, custom: readonly Interval[]): sl.SavedLayoutsState {
+  return { ...saved, layouts: saved.layouts.map((entry) => ({ ...entry, layout: sanitizeLayoutIndicators(entry.layout, custom) })) };
+}
+
+/** The stored layout templates, their indicators read the same way. */
+function readTemplates(custom: readonly Interval[]): lt.LayoutTemplate[] {
+  return lt.loadLayoutTemplates().map((t) => ({ ...t, layout: sanitizeLayoutIndicators(t.layout, custom) }));
 }
 
 /** The id of the one chart the app opens with. */
 export const FIRST_CHART_ID = 'chart-1';
 
 /** The layout as `layout.v1` and every named layout keep it: the arrangement, each chart's own fields, sizes and sync. */
-export function layoutSnapshot(s: Pick<AppState, 'arrangementId' | 'activeChartId' | 'chartOrder' | 'charts' | 'layoutSizes' | 'sync'>): LayoutRecord {
+export function layoutSnapshot(s: Pick<AppState, 'arrangementId' | 'activeChartId' | 'chartOrder' | 'charts' | 'layoutSizes' | 'sync' | 'look'>): LayoutRecord {
   return {
     version: LAYOUT_VERSION,
     arrangementId: s.arrangementId,
@@ -190,10 +256,14 @@ export function layoutSnapshot(s: Pick<AppState, 'arrangementId' | 'activeChartI
         showTrades: c.showTrades,
         btRange: c.btRange,
         ...(c.priceScaleMode === 'linear' ? {} : { priceScaleMode: c.priceScaleMode }),
+        ...(c.chartType === 'candle' ? {} : { chartType: c.chartType }),
+        ...(isDefaultFootprintSettings(c.footprintSettings) ? {} : { footprintSettings: c.footprintSettings }),
+        ...(isDefaultTpoSettings(c.tpoSettings) ? {} : { tpoSettings: c.tpoSettings }),
       };
     }),
     sizes: s.layoutSizes,
-    sync: s.sync,
+    sync: syncRecord(s.sync),
+    ...(s.look === 'clean' ? { look: s.look } : {}),
   };
 }
 
@@ -203,6 +273,8 @@ export interface AppState {
   /** Bottom dock UI state (not persisted); the dock starts collapsed on every load. */
   dockTab: DockTab;
   dockCollapsed: boolean;
+  /** The optional trading tabs in the dock's strip (persisted). */
+  dockShownTabs: OptionalDockTab[];
   /** Whether the Pine editor pane is open (not persisted). */
   pineOpen: boolean;
   /** Pane sizes in px as the user last set them (persisted); the layout clamps them to the viewport. */
@@ -219,12 +291,29 @@ export interface AppState {
   drawingsLocked: boolean;
   /** Stay in drawing mode: the tool stays picked after each drawing. */
   drawingStayMode: boolean;
+  /** Draw by holding: a press, drag and release places a drawing's first two points. */
+  drawingDrawByHolding: boolean;
+  /** Toolbar after drawing: a new drawing is selected, so its floating toolbar shows. */
+  drawingToolbarAfter: boolean;
+  /** Where new drawings show. */
+  drawingNewScope: ScopeKind;
   drawingsHidden: boolean;
   drawingDefaults: Record<string, Record<string, unknown>>;
+  /** The drawing toolbar's swatches: theme tokens or hex colours. */
+  drawingRecentColors: string[];
   /** The saved starting params and hidden timeframe kinds of a new indicator, per built-in kind. */
   indicatorDefaults: Record<string, IndicatorDefault>;
+  indicatorTemplates: IndicatorTemplates;
   /** Rail entry keys (see lib/drawingRail.ts) the person starred, in the order the favourites bar shows them. */
   drawingFavorites: string[];
+  /** Favourite intervals, each a button on the toolbar. */
+  intervalFavorites: Interval[];
+  indicatorFavorites: string[];
+  /** The indicator browser overlay (not saved). */
+  indicatorBrowserOpen: boolean;
+  domSettings: DomSettings;
+  tapeSettings: TapeSettings;
+  domGrouping: DomGroupings;
   /** The last entry used from each rail family, shown on the family's button. */
   drawingLastTool: Record<string, string>;
   /** The icon, emoji or sticker each glyph tool places next (the entry id), by tool id. */
@@ -241,8 +330,9 @@ export interface AppState {
   historyLoading: HistoryLoading;
   /** Show the time left in the last bar under the last price. */
   barCountdown: boolean;
-  /** The colour theme's id (a registered theme; `classic` when unknown). */
-  theme: string;
+  /** The colour mode. */
+  mode: ModeId;
+  palette: PaletteId;
   /** Show High and Low labels on the price scale for the bars on screen. */
   highLowLabels: boolean;
   /** Pine: whether the live bar sees the forming higher-timeframe bar or only finished ones. */
@@ -262,11 +352,15 @@ export interface AppState {
   chartOrder: string[];
   /** Which changes on one chart carry to every chart of the layout (persisted with it). */
   sync: LayoutSync;
+  /** The charts' look (persisted with the layout). */
+  look: LayoutLook;
   layoutSizes: LayoutSizes;
   /** Counts the times the charts were rebuilt from a layout, so the grid mounts fresh panels for them. */
   layoutGen: number;
   /** The named layouts kept in the browser (lib/savedLayouts). */
   savedLayouts: sl.SavedLayoutsState;
+  /** The layout templates (lib/layoutTemplates). */
+  layoutTemplates: lt.LayoutTemplate[];
   /** The working layout differs from the current named layout's saved snapshot. */
   layoutDirty: boolean;
 
@@ -313,8 +407,19 @@ export interface AppState {
   createLayout(name: string): boolean;
   /** Replaces every chart with the named layout's; false when there is none by that id. */
   openLayout(id: string): boolean;
+  /** "New tab": a new layout under the default name, as `createLayout` makes one. */
+  newTab(): void;
+  /** Closes a layout's tab (the layout stays saved), showing its neighbour when it was the current one; the last tab is refused (false). */
+  closeTab(id: string): boolean;
   /** Deletes a named layout; the current one is refused (false). */
   deleteLayout(id: string): boolean;
+  /** Keeps the current layout as a template; false for an empty name. */
+  saveAsTemplate(name: string): boolean;
+  renameTemplate(id: string, name: string): boolean;
+  deleteTemplate(id: string): boolean;
+  setTemplateFavorite(id: string, favorite: boolean): boolean;
+  /** Opens a template as a new saved layout named after it, which becomes current. */
+  useTemplate(id: string): boolean;
   /** Run any pending debounced saves (prefs, watchlists, datasets) now. */
   flushPersist(): void;
   /** Shows this arrangement: new charts copy the active chart's market, dropped ones (from the end) are stopped and removed. */
@@ -323,12 +428,16 @@ export interface AppState {
   setActiveChart(id: string): void;
   setLayoutSizes(sizes: LayoutSizes): void;
   setSync(key: keyof LayoutSync, on: boolean): void;
+  setLook(look: LayoutLook): void;
+  /** Gives every other chart a copy of the active chart's indicators, in place of its own; returns how many charts. */
+  copyIndicatorsToOthers(): number;
   /** Turns building higher timeframes from lower ones on or off; reloads every remote chart whose source changes. */
   setBuildTimeframes(v: boolean): void;
   setHistoryLoading(v: HistoryLoading): void;
   setBarCountdown(v: boolean): void;
-  /** Switches the colour theme now (charts, drawings and the editor repaint) and saves the choice. */
-  setTheme(id: string): void;
+  /** Switches the colour mode now (charts, drawings and the editor repaint) and saves the choice. */
+  setMode(id: string): void;
+  setPalette(id: string): void;
   setHighLowLabels(v: boolean): void;
   setPineHigherBars(v: 'forming' | 'finished'): void;
   setJobPlace(v: JobSetting): void;
@@ -340,27 +449,45 @@ export interface AppState {
   /** Fills the active chart's Backtest tab from a strategy maker hand-off and shows the tab. It does not run the backtest. */
   applyBacktestHandoff(h: Handoff): void;
   setDockCollapsed(collapsed: boolean): void;
+  /** Shows or hides an optional trading tab; hiding the selected one selects Balances. */
+  setDockTabShown(tab: OptionalDockTab, shown: boolean): void;
   setSidebarWidth(px: number): void;
   setPineWidth(px: number): void;
   setSidePanel(section: SidePanelSection): void;
   setSidePanelCollapsed(collapsed: boolean): void;
+  setDomSettings(patch: Partial<DomSettings>): void;
+  resetDomSettings(): void;
+  setTapeSettings(patch: Partial<TapeSettings>): void;
+  resetTapeSettings(): void;
+  setDomGrouping(market: string, grouping: Grouping): void;
   setAssistantModel(model: string): void;
   /** Sets the expanded dock height; the collapsed state is untouched. */
   setDockHeight(px: number): void;
   /** Opens the Pine editor pane with this indicator selected on the active chart. */
   openPineEditor(id: string): void;
+  openIndicatorBrowser(): void;
+  closeIndicatorBrowser(): void;
+  toggleIndicatorFavorite(id: string): void;
   closePineEditor(): void;
   togglePineEditor(): void;
   setDrawingMagnet(v: boolean): void;
   setDrawingMagnetStrength(v: 'weak' | 'strong'): void;
   setDrawingsLocked(v: boolean): void;
   setDrawingStayMode(v: boolean): void;
+  setDrawingDrawByHolding(v: boolean): void;
+  setDrawingToolbarAfter(v: boolean): void;
+  setDrawingNewScope(v: ScopeKind): void;
   setDrawingsHidden(v: boolean): void;
   /** Saves (or with null clears) the style new drawings of a tool start with. */
   setDrawingDefault(tool: string, style: Record<string, unknown> | null): void;
+  setDrawingRecentColors(colors: readonly string[]): void;
   /** Saves (or with null clears) what a new indicator of a built-in kind starts with. */
   setIndicatorDefault(kind: IndicatorKind, value: IndicatorDefault | null): void;
+  /** Saves a template under its key; one with the same name is replaced. */
+  saveIndicatorTemplate(key: string, template: IndicatorTemplate): void;
+  deleteIndicatorTemplate(key: string, name: string): void;
   toggleDrawingFavorite(key: string): void;
+  toggleIntervalFavorite(iv: Interval): void;
   setDrawingLastTool(group: string, key: string): void;
   /** Arms a glyph tool with an entry and adds it to the tool's recent picks. */
   pickGlyph(tool: string, id: string): void;
@@ -370,7 +497,8 @@ export interface AppState {
   /** Loads a provider's full symbol list once (silent fallback to popular symbols on error). */
   loadSymbolCatalog(providerId: string): Promise<void>;
   /** Adds a suggestion to the active watchlist for the active chart's provider. */
-  addSymbolToWatchlist(s: SymbolSuggestion): void;
+  /** Adds to the active list; `providerId` defaults to the active chart's provider. */
+  addSymbolToWatchlist(s: SymbolSuggestion, providerId?: string): void;
   pushToast(kind: Toast['kind'], text: string): void;
   dismissToast(id: string): void;
   pushMessage(source: string, severity: MessageSeverity, text: string): void;
@@ -397,19 +525,33 @@ export const useStore = create<AppState>()((set, get) => {
       timeZone: s.timeZone,
       btRange: c.btRange,
       priceScaleMode: c.priceScaleMode,
+      ...(c.chartType === 'candle' ? {} : { chartType: c.chartType }),
+      ...(isDefaultFootprintSettings(c.footprintSettings) ? {} : { footprintSettings: c.footprintSettings }),
+      ...(isDefaultTpoSettings(c.tpoSettings) ? {} : { tpoSettings: c.tpoSettings }),
       sidebarWidth: s.sidebarWidth,
       pineWidth: s.pineWidth,
       dockHeight: s.dockHeight,
+      dockShownTabs: s.dockShownTabs,
       sidePanel: s.sidePanel,
       sidePanelCollapsed: s.sidePanelCollapsed,
       drawingMagnet: s.drawingMagnet,
       drawingMagnetStrength: s.drawingMagnetStrength,
       drawingsLocked: s.drawingsLocked,
       drawingStayMode: s.drawingStayMode,
+      drawingDrawByHolding: s.drawingDrawByHolding,
+      drawingToolbarAfter: s.drawingToolbarAfter,
+      drawingNewScope: s.drawingNewScope,
       drawingsHidden: s.drawingsHidden,
       drawingDefaults: s.drawingDefaults,
+      drawingRecentColors: s.drawingRecentColors,
       indicatorDefaults: s.indicatorDefaults,
+      indicatorTemplates: s.indicatorTemplates,
       drawingFavorites: s.drawingFavorites,
+      intervalFavorites: s.intervalFavorites,
+      indicatorFavorites: s.indicatorFavorites,
+      domSettings: s.domSettings,
+      tapeSettings: s.tapeSettings,
+      domGrouping: s.domGrouping,
       drawingLastTool: s.drawingLastTool,
       glyphArmed: s.glyphArmed,
       glyphRecent: s.glyphRecent,
@@ -418,7 +560,8 @@ export const useStore = create<AppState>()((set, get) => {
       buildTimeframes: s.buildTimeframes,
       historyLoading: s.historyLoading,
       barCountdown: s.barCountdown,
-      theme: s.theme,
+      mode: s.mode,
+      palette: s.palette,
       assistantModel: s.assistantModel ?? undefined,
       highLowLabels: s.highLowLabels,
       pineHigherBars: s.pineHigherBars,
@@ -459,6 +602,16 @@ export const useStore = create<AppState>()((set, get) => {
 
   let stopOutageWatch: (() => void) | undefined;
   let stopWatchlistWatch: (() => void) | undefined;
+  let stopTemplateWatch: (() => void) | undefined;
+
+  /** Changes the layout templates and stores them at once; false when nothing changed. */
+  function commitTemplates(fn: (list: lt.LayoutTemplate[]) => lt.LayoutTemplate[]): boolean {
+    const next = fn(get().layoutTemplates);
+    if (next === get().layoutTemplates) return false;
+    set({ layoutTemplates: next });
+    lt.saveLayoutTemplates(next);
+    return true;
+  }
 
   const persistWatchlists = debounce(() => {
     wl.saveWatchlists(get().watchlists);
@@ -513,7 +666,8 @@ export const useStore = create<AppState>()((set, get) => {
           chart.setTimeframe(change.timeframe, quiet);
           pending.push(loadSettled(s.charts[id]));
         } else kept.push(`Chart ${s.chartOrder.indexOf(id) + 1}`);
-      } else if (change.range) pending.push(chart.setChartRange(change.range, quiet));
+      } else if (change.kind === 'priceScale') chart.setPriceScaleMode(change.mode, quiet);
+      else if (change.range) pending.push(chart.setChartRange(change.range, quiet));
       else pending.push(chart.clearChartRange(quiet));
     }
     if (kept.length && change.kind === 'interval') {
@@ -565,13 +719,13 @@ export const useStore = create<AppState>()((set, get) => {
    * Stops every chart the app has and builds the charts of a layout (else one chart from the saved prefs): the
    * state fields for them, with the charts not yet loading. Init and opening a named layout both use it.
    */
-  function buildLayout(layout: ParsedLayout | null, prefs: Prefs) {
+  function buildLayout(layout: ParsedLayout | null, prefs: Prefs, custom: readonly Interval[]) {
     for (const old of Object.values(get().charts)) old.getState().clearData();
     const arrangement = layout?.arrangement ?? getArrangement(DEFAULT_ARRANGEMENT_ID)!;
     const records: Array<Partial<Prefs> & { id?: string }> = layout ? layout.charts : [{ ...prefs, id: FIRST_CHART_ID }];
     const built = records.map((rec) => {
       const id = rec.id ?? FIRST_CHART_ID;
-      return [id, createChartStore(id, chartInitialFrom(rec), chartEnv)] as const;
+      return [id, createChartStore(id, chartInitialFrom(rec, custom), chartEnv)] as const;
     });
     return {
       charts: Object.fromEntries(built),
@@ -580,6 +734,7 @@ export const useStore = create<AppState>()((set, get) => {
       arrangementId: arrangement.id,
       layoutSizes: layout?.sizes ?? evenSizes(arrangement),
       sync: layout?.sync ?? DEFAULT_SYNC,
+      look: layout?.look ?? 'standard',
       layoutGen: get().layoutGen + 1,
     };
   }
@@ -587,7 +742,7 @@ export const useStore = create<AppState>()((set, get) => {
   /** Makes a layout record the working layout: rebuilds the charts, writes `layout.v1` and the prefs, and loads each chart's data. */
   function applyLayoutRecord(record: LayoutRecord): void {
     writeLayout.cancel();
-    const fields = buildLayout(parseLayout(record), defaultPrefs);
+    const fields = buildLayout(parseLayout(record), defaultPrefs, get().customTimeframes);
     set(fields);
     saveJson(LAYOUT_KEY, layoutSnapshot(get()));
     persistPrefs();
@@ -601,6 +756,7 @@ export const useStore = create<AppState>()((set, get) => {
     timeZone: browserTimeZone(),
     dockTab: 'backtest',
     dockCollapsed: true,
+    dockShownTabs: [...DEFAULT_SHOWN_TABS],
     sidebarWidth: SIDEBAR_DEFAULT,
     pineWidth: PINE_DEFAULT,
     pineOpen: false,
@@ -611,10 +767,21 @@ export const useStore = create<AppState>()((set, get) => {
     drawingMagnetStrength: 'weak',
     drawingsLocked: false,
     drawingStayMode: false,
+    drawingDrawByHolding: true,
+    drawingToolbarAfter: true,
+    drawingNewScope: 'chart',
     drawingsHidden: false,
     drawingDefaults: {},
+    drawingRecentColors: sanitizeRecentColors(undefined),
     indicatorDefaults: {},
+    indicatorTemplates: {},
     drawingFavorites: [],
+    intervalFavorites: [...DEFAULT_INTERVAL_FAVORITES],
+    indicatorFavorites: [],
+    indicatorBrowserOpen: false,
+    domSettings: { ...DEFAULT_DOM_SETTINGS },
+    tapeSettings: { ...DEFAULT_TAPE_SETTINGS },
+    domGrouping: {},
     drawingLastTool: {},
     glyphArmed: {},
     glyphRecent: {},
@@ -623,7 +790,8 @@ export const useStore = create<AppState>()((set, get) => {
     buildTimeframes: false,
     historyLoading: 'scroll',
     barCountdown: true,
-    theme: DEFAULT_THEME_ID,
+    mode: DEFAULT_MODE_ID,
+    palette: DEFAULT_PALETTE_ID,
     highLowLabels: true,
     pineHigherBars: 'forming',
     jobPlace: 'browser',
@@ -634,6 +802,7 @@ export const useStore = create<AppState>()((set, get) => {
     arrangementId: DEFAULT_ARRANGEMENT_ID,
     chartOrder: [FIRST_CHART_ID],
     sync: DEFAULT_SYNC,
+    look: 'standard',
     layoutSizes: firstSizes,
     layoutGen: 0,
     savedLayouts: sl.seedFrom(
@@ -644,9 +813,11 @@ export const useStore = create<AppState>()((set, get) => {
         charts: firstCharts,
         layoutSizes: firstSizes,
         sync: DEFAULT_SYNC,
+        look: 'standard',
       }),
     ),
     layoutDirty: false,
+    layoutTemplates: [],
     datasets: [],
     toasts: [],
     messages: [],
@@ -710,23 +881,35 @@ export const useStore = create<AppState>()((set, get) => {
       const datasets = loadJson<Dataset[]>(DATASETS_KEY, []);
       // The charts are built from the saved layout, else from the saved prefs as one chart: they replace the placeholder the store opened with.
       const layout = parseLayout(loadJson<unknown>(LAYOUT_KEY, null));
-      const fields = buildLayout(layout, prefs);
+      const customTimeframes = sanitizeCustomTimeframes(prefs.customTimeframes);
+      const fields = buildLayout(layout, prefs, customTimeframes);
       set({
         watchlists: wl.loadWatchlists(providers),
         timeZone: isValidTimeZone(prefs.timeZone) ? prefs.timeZone : browserTimeZone(),
         sidebarWidth: sanitizeStoredSize(prefs.sidebarWidth, SIDEBAR_DEFAULT),
         pineWidth: sanitizeStoredSize(prefs.pineWidth, PINE_DEFAULT),
         dockHeight: sanitizeStoredSize(prefs.dockHeight, DOCK_DEFAULT),
+        dockShownTabs: sanitizeShownTabs(prefs.dockShownTabs),
         sidePanel: SIDE_PANEL_SECTIONS.includes(prefs.sidePanel as SidePanelSection) ? (prefs.sidePanel as SidePanelSection) : 'watchlist',
         sidePanelCollapsed: typeof prefs.sidePanelCollapsed === 'boolean' ? prefs.sidePanelCollapsed : false,
         drawingMagnet: prefs.drawingMagnet === true,
         drawingMagnetStrength: prefs.drawingMagnetStrength === 'strong' ? 'strong' : 'weak',
         drawingsLocked: prefs.drawingsLocked === true,
         drawingStayMode: prefs.drawingStayMode === true,
+        drawingDrawByHolding: prefs.drawingDrawByHolding !== false,
+        drawingToolbarAfter: prefs.drawingToolbarAfter !== false,
+        drawingNewScope: prefs.drawingNewScope === 'layout' || prefs.drawingNewScope === 'all' ? prefs.drawingNewScope : 'chart',
         drawingsHidden: prefs.drawingsHidden === true,
         drawingDefaults: sanitizeDefaults(prefs.drawingDefaults, toolSettings),
-        indicatorDefaults: sanitizeIndicatorDefaults(prefs.indicatorDefaults),
+        drawingRecentColors: sanitizeRecentColors(prefs.drawingRecentColors),
+        indicatorDefaults: sanitizeIndicatorDefaults(prefs.indicatorDefaults, customTimeframes),
+        indicatorTemplates: sanitizeIndicatorTemplates(prefs.indicatorTemplates, customTimeframes),
         drawingFavorites: sanitizeFavorites(prefs.drawingFavorites),
+        intervalFavorites: sanitizeIntervalFavorites(prefs.intervalFavorites),
+        indicatorFavorites: sanitizeIndicatorFavorites(prefs.indicatorFavorites),
+        domSettings: sanitizeDomSettings(prefs.domSettings),
+        tapeSettings: sanitizeTapeSettings(prefs.tapeSettings),
+        domGrouping: sanitizeDomGroupings(prefs.domGrouping),
         drawingLastTool: sanitizeLastTool(prefs.drawingLastTool),
         glyphArmed: sanitizeArmed(prefs.glyphArmed),
         glyphRecent: sanitizeRecent(prefs.glyphRecent),
@@ -735,19 +918,25 @@ export const useStore = create<AppState>()((set, get) => {
         buildTimeframes: prefs.buildTimeframes === true,
         historyLoading: prefs.historyLoading === 'all' ? 'all' : 'scroll',
         barCountdown: prefs.barCountdown !== false,
-        theme: sanitizeTheme(prefs.theme),
+        mode: sanitizeMode(prefs.mode),
+        palette: sanitizePalette(prefs.palette),
         highLowLabels: prefs.highLowLabels !== false,
         pineHigherBars: prefs.pineHigherBars === 'finished' ? 'finished' : 'forming',
         jobPlace: sanitizeJobSetting(prefs.jobPlace),
-        customTimeframes: sanitizeCustomTimeframes(prefs.customTimeframes),
+        customTimeframes,
         assistantModel: sanitizeModel(prefs.assistantModel),
         datasets: Array.isArray(datasets) ? datasets : [],
         ...fields,
       });
       // The named layouts: the first run, or a corrupt key, makes one "Unnamed" from the working layout (nothing else is touched).
-      const saved = sl.loadSavedLayouts();
+      const stored = sl.loadSavedLayouts();
+      const saved = stored && sanitizeSavedIndicators(stored, customTimeframes);
       if (saved) set({ savedLayouts: saved, layoutDirty: sl.isDirty(sl.currentEntry(saved), layoutSnapshot(get())) });
       else commitSaved(sl.seedFrom(layoutSnapshot(get())));
+      // Templates are only read here: nothing is written until one is made.
+      set({ layoutTemplates: readTemplates(customTimeframes) });
+      stopTemplateWatch?.();
+      stopTemplateWatch = onSettingChanged(lt.LAYOUT_TEMPLATES_KEY, () => set({ layoutTemplates: readTemplates(get().customTimeframes) }));
       // Another tab or an AI app changed the watchlists. An edit still waiting to be saved here is kept: its save wins.
       stopWatchlistWatch?.();
       stopWatchlistWatch = onSettingChanged(wl.WATCHLISTS_KEY, () => {
@@ -830,10 +1019,46 @@ export const useStore = create<AppState>()((set, get) => {
       return true;
     },
 
+    newTab() {
+      get().createLayout(sl.DEFAULT_LAYOUT_NAME);
+    },
+
+    closeTab(id) {
+      // As in openLayout: with autosave on the pending change reaches the layout being left first.
+      if (get().savedLayouts.autosave) writeLayout.flush();
+      const before = get().savedLayouts;
+      const next = sl.closeTab(before, id);
+      if (next === before) return false;
+      commitSaved(next);
+      if (next.currentId !== before.currentId) {
+        applyLayoutRecord(sl.currentEntry(next)!.layout);
+        refreshDirty();
+      }
+      return true;
+    },
+
     deleteLayout(id) {
       const next = sl.deleteLayout(get().savedLayouts, id);
       if (next === get().savedLayouts) return false;
       commitSaved(next);
+      return true;
+    },
+
+    saveAsTemplate(name) {
+      return commitTemplates((list) => lt.addTemplate(list, name, layoutSnapshot(get())));
+    },
+
+    renameTemplate: (id, name) => commitTemplates((list) => lt.renameTemplate(list, id, name)),
+    deleteTemplate: (id) => commitTemplates((list) => lt.deleteTemplate(list, id)),
+    setTemplateFavorite: (id, favorite) => commitTemplates((list) => lt.setFavorite(list, id, favorite)),
+
+    useTemplate(id) {
+      const template = get().layoutTemplates.find((t) => t.id === id);
+      if (!template) return false;
+      // As with "New layout": a pending autosave reaches the layout being left first.
+      if (get().savedLayouts.autosave) writeLayout.flush();
+      applyLayoutRecord(template.layout);
+      commitSaved(sl.createLayout(get().savedLayouts, template.name, layoutSnapshot(get())));
       return true;
     },
 
@@ -889,6 +1114,20 @@ export const useStore = create<AppState>()((set, get) => {
       persistLayout();
     },
 
+    setLook(look) {
+      if (get().look === look) return;
+      set({ look });
+      persistLayout();
+    },
+
+    copyIndicatorsToOthers() {
+      const { charts, chartOrder, activeChartId } = get();
+      // Each chart's own prefs change persists the layout and prefs; both writes are debounced into one.
+      const count = copyIndicatorsToCharts(charts, chartOrder, activeChartId);
+      if (count > 0) get().pushToast('success', `Indicators copied to ${count} ${count === 1 ? 'chart' : 'charts'}`);
+      return count;
+    },
+
     setLayoutSizes(sizes) {
       const arrangement = getArrangement(get().arrangementId);
       if (!arrangement) return;
@@ -901,10 +1140,17 @@ export const useStore = create<AppState>()((set, get) => {
       persistPrefs();
     },
 
-    setTheme(id) {
-      const next = sanitizeTheme(id);
-      setActiveTheme(next);
-      set({ theme: next });
+    setMode(id) {
+      const next = sanitizeMode(id);
+      setActiveMode(next);
+      set({ mode: next });
+      persistPrefs();
+    },
+
+    setPalette(id) {
+      const next = sanitizePalette(id);
+      setActivePalette(next);
+      set({ palette: next });
       persistPrefs();
     },
 
@@ -1023,6 +1269,12 @@ export const useStore = create<AppState>()((set, get) => {
       set({ dockCollapsed: collapsed });
     },
 
+    setDockTabShown(tab, shown) {
+      const next = sanitizeShownTabs(shown ? [...get().dockShownTabs, tab] : get().dockShownTabs.filter((t) => t !== tab));
+      set({ dockShownTabs: next, ...(!shown && get().dockTab === tab ? { dockTab: 'balances' as const } : {}) });
+      persistPrefs();
+    },
+
     setSidebarWidth(px) {
       set({ sidebarWidth: sanitizeStoredSize(px, SIDEBAR_DEFAULT) });
       persistPrefs();
@@ -1049,8 +1301,48 @@ export const useStore = create<AppState>()((set, get) => {
       persistPrefs();
     },
 
+    setTapeSettings(patch) {
+      set({ tapeSettings: sanitizeTapeSettings({ ...get().tapeSettings, ...patch }) });
+      persistPrefs();
+    },
+
+    resetTapeSettings() {
+      set({ tapeSettings: { ...DEFAULT_TAPE_SETTINGS } });
+      persistPrefs();
+    },
+
+    setDomSettings(patch) {
+      set({ domSettings: sanitizeDomSettings({ ...get().domSettings, ...patch }) });
+      persistPrefs();
+    },
+
+    resetDomSettings() {
+      set({ domSettings: { ...DEFAULT_DOM_SETTINGS } });
+      persistPrefs();
+    },
+
+    setDomGrouping(market, grouping) {
+      set({ domGrouping: withDomGrouping(get().domGrouping, market, grouping) });
+      persistPrefs();
+    },
+
     setDockHeight(px) {
       set({ dockHeight: sanitizeStoredSize(px, DOCK_DEFAULT) });
+      persistPrefs();
+    },
+
+    openIndicatorBrowser() {
+      set({ indicatorBrowserOpen: true });
+    },
+
+    closeIndicatorBrowser() {
+      set({ indicatorBrowserOpen: false });
+    },
+
+    toggleIndicatorFavorite(id) {
+      const cur = get().indicatorFavorites;
+      const next = cur.includes(id) ? cur.filter((x) => x !== id) : sanitizeIndicatorFavorites([...cur, id]);
+      set({ indicatorFavorites: next });
       persistPrefs();
     },
 
@@ -1093,8 +1385,28 @@ export const useStore = create<AppState>()((set, get) => {
       persistPrefs();
     },
 
+    setDrawingDrawByHolding(v) {
+      set({ drawingDrawByHolding: v });
+      persistPrefs();
+    },
+
+    setDrawingToolbarAfter(v) {
+      set({ drawingToolbarAfter: v });
+      persistPrefs();
+    },
+
+    setDrawingNewScope(v) {
+      set({ drawingNewScope: v });
+      persistPrefs();
+    },
+
     setDrawingsHidden(v) {
       set({ drawingsHidden: v });
+      persistPrefs();
+    },
+
+    setDrawingRecentColors(colors) {
+      set({ drawingRecentColors: sanitizeRecentColors(colors) });
       persistPrefs();
     },
 
@@ -1112,9 +1424,25 @@ export const useStore = create<AppState>()((set, get) => {
     setIndicatorDefault(kind, value) {
       const next = { ...get().indicatorDefaults };
       delete next[kind];
-      const valid = value ? cleanIndicatorDefault(kind, value) : null;
+      const valid = value ? cleanIndicatorDefault(kind, value, get().customTimeframes) : null;
       if (valid) next[kind] = valid;
       set({ indicatorDefaults: next });
+      persistPrefs();
+    },
+
+    saveIndicatorTemplate(key, template) {
+      const valid = cleanIndicatorTemplate(key, template, get().customTimeframes);
+      if (!valid) return;
+      const list = get().indicatorTemplates[key] ?? [];
+      const next = list.some((t) => t.name === valid.name) ? list.map((t) => (t.name === valid.name ? valid : t)) : [...list, valid];
+      set({ indicatorTemplates: { ...get().indicatorTemplates, [key]: next } });
+      persistPrefs();
+    },
+
+    deleteIndicatorTemplate(key, name) {
+      const { [key]: list = [], ...rest } = get().indicatorTemplates;
+      const next = list.filter((t) => t.name !== name);
+      set({ indicatorTemplates: next.length > 0 ? { ...rest, [key]: next } : rest });
       persistPrefs();
     },
 
@@ -1122,6 +1450,13 @@ export const useStore = create<AppState>()((set, get) => {
       const cur = get().drawingFavorites;
       const next = cur.includes(key) ? cur.filter((k) => k !== key) : sanitizeFavorites([...cur, key]);
       set({ drawingFavorites: next });
+      persistPrefs();
+    },
+
+    toggleIntervalFavorite(iv) {
+      const cur = get().intervalFavorites;
+      const next = cur.includes(iv) ? cur.filter((x) => x !== iv) : sanitizeIntervalFavorites([...cur, iv]);
+      set({ intervalFavorites: next });
       persistPrefs();
     },
 
@@ -1164,22 +1499,22 @@ export const useStore = create<AppState>()((set, get) => {
       set({ symbolCatalog: { ...get().symbolCatalog, [providerId]: list } });
     },
 
-    addSymbolToWatchlist(sug) {
+    addSymbolToWatchlist(sug, providerId = activeChart().getState().providerId) {
       const { watchlists } = get();
-      const { providerId } = activeChart().getState();
       const list = watchlists.lists.find((l) => l.id === watchlists.activeListId);
       if (!list) return;
       const exists = list.sections.some((sec) =>
         sec.items.some((it) => it.providerId === providerId && it.symbol === sug.symbol),
       );
+      const name = toPrefixed(providerId, sug.symbol);
       if (exists) {
-        get().pushToast('info', `${sug.symbol} is already in ${list.name}.`);
+        get().pushToast('info', `${name} is already in ${list.name}.`);
         return;
       }
       get().updateWatchlists((s) =>
         wl.addItem(s, s.activeListId, { providerId, symbol: sug.symbol, label: sug.label }),
       );
-      get().pushToast('success', `Added ${sug.symbol} to ${list.name}.`);
+      get().pushToast('success', `Added ${name} to ${list.name}.`);
     },
 
     pushToast(kind, text) {

@@ -1,15 +1,47 @@
 import type { Ref } from 'react';
 import { APP_VERSION } from '../lib/constants';
 import { topBarOmSlots } from '../lib/topBarSlots';
-import { AlarmIcon, BellIcon, GearIcon, PersonIcon } from './Icons';
+import { IS_MAC } from '../lib/layoutKeys';
+import { keyCap } from '../lib/shortcuts';
+import { AlarmIcon, BellIcon, GearIcon, IndicatorIcon, PersonIcon, SearchIcon } from './Icons';
+import { AppearanceMenu } from './AppearanceMenu';
+import { IntervalPicker } from './IntervalPicker';
 import { LayoutDialogs } from './LayoutDialogs';
 import { LayoutMenu } from './LayoutMenu';
+import { LayoutTabs } from './LayoutTabs';
 import { LayoutPicker } from './LayoutPicker';
 import { PanelOpener, PanelsMenu, type PanelOpenersProps } from './PanelOpeners';
 import { SymbolSearch } from './SymbolSearch';
+import { TapeToggle } from './TapeToggle';
+import { TradeButton } from './trading/TradeButton';
+import { useStore } from '../state/store';
 import { TopBarData } from './TopBarData';
 import { TopBarMore, TopBarPopover } from './TopBarMore';
 import { BRAND_TITLE, BrandMark, type TopBarControls } from './topBarControls';
+
+const paletteCaps = `${keyCap('Mod', IS_MAC)} K`;
+
+/** Opens the indicator browser, and says how many studies the active chart has (there is no limit). */
+export function IndicatorsButton({ count, compact, onOpen }: { count: number; compact: boolean; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`ghost tb-opener tb-opener-indicators${compact ? ' icon' : ''}`}
+      title={`Indicators - ${count} on this chart`}
+      aria-label="Indicators"
+      aria-haspopup="dialog"
+      onClick={(e) => {
+        // Safari does not focus a clicked button; the browser gives the focus back to it.
+        e.currentTarget.focus();
+        onOpen();
+      }}
+    >
+      <IndicatorIcon />
+      {!compact && <span className="btn-label">Indicators</span>}
+      {count > 0 && <span className={compact ? 'badge' : 'tb-count'}>{count}</span>}
+    </button>
+  );
+}
 
 /**
  * The OpenMarket top of the app: a global nav row over a chart toolbar row (docs/spikes/openmarket-theme/tokens.md, "Frame
@@ -20,21 +52,28 @@ export function TopBarOpenMarket({
   controls: c,
   onOpenInbox,
   onOpenAlerts,
+  alertsRef,
   onOpenSettings,
+  onOpenPalette,
   pineToggleRef,
   panels,
 }: {
   controls: TopBarControls;
   onOpenInbox: () => void;
   onOpenAlerts: () => void;
+  alertsRef?: Ref<HTMLButtonElement>;
   onOpenSettings: () => void;
+  onOpenPalette: () => void;
   pineToggleRef?: Ref<HTMLButtonElement>;
   panels: PanelOpenersProps;
 }) {
+  const openIndicatorBrowser = useStore((s) => s.openIndicatorBrowser);
   const slots = topBarOmSlots(c.viewportW);
   const { toolbar, more } = slots;
   /** Below the compact tier the openers are icon-only. */
   const compact = c.tier === 'narrow' || c.tier === 'tiny';
+  /** A phone's nav row has no room for the tab strip: the layout menu lists the tabs there. */
+  const phone = c.tier === 'tiny';
   return (
     <>
       <div className="topbar-nav">
@@ -44,14 +83,36 @@ export function TopBarOpenMarket({
           </span>
           <span className="brand-name">Vost</span>
         </div>
-        <LayoutMenu />
+        <LayoutMenu named={phone} />
+        {!phone && <LayoutTabs />}
         <LayoutDialogs />
         <div className="topbar-nav-right">
+          <button
+            type="button"
+            className={`ghost palette-box${compact ? ' icon' : ''}`}
+            title={`Search or ask anything (${paletteCaps})`}
+            aria-label="Search or ask anything"
+            aria-haspopup="dialog"
+            onClick={(e) => {
+              // Safari does not focus a clicked button; the palette gives the focus back to it.
+              e.currentTarget.focus();
+              onOpenPalette();
+            }}
+          >
+            <SearchIcon />
+            {!compact && (
+              <>
+                <span className="palette-box-text">Search or ask anything</span>
+                <kbd className="kbd">{paletteCaps}</kbd>
+              </>
+            )}
+          </button>
+          <TradeButton />
           <button className="ghost icon inbox-btn" onClick={onOpenInbox} title="Inbox (messages and errors)" aria-label="Inbox">
             <BellIcon />
             {c.unread > 0 && <span className="inbox-badge">{c.unread > 99 ? '99+' : c.unread}</span>}
           </button>
-          <TopBarPopover label="Menu" title="Settings and Import CSV" icon={<PersonIcon />} align="right" wrapClass="topbar-popwrap topbar-profile">
+          <TopBarPopover label="Menu" title="Settings and Import CSV" icon={<PersonIcon />} align="right" wrapClass="topbar-popwrap topbar-profile" className="profile-menu">
             {(close) => (
               <>
                 <div className="more-row">
@@ -67,6 +128,7 @@ export function TopBarOpenMarket({
                   </button>
                 </div>
                 <div className="more-row">{c.importButton(close)}</div>
+                <AppearanceMenu close={close} />
               </>
             )}
           </TopBarPopover>
@@ -78,11 +140,14 @@ export function TopBarOpenMarket({
             <SymbolSearch />
             {toolbar.provider && c.providerSelect}
           </div>
-          {c.timeframeSelect}
+          <TapeToggle />
+          <IntervalPicker />
+          {toolbar.chartType && c.chartTypeMenu()}
           <div className="topbar-chart-controls">
             <LayoutPicker />
           </div>
-          <PanelOpener section="indicators" label="Indicators" compact={compact} {...panels} />
+          <IndicatorsButton count={c.studyCount} compact={compact} onOpen={openIndicatorBrowser} />
+          <PanelOpener section="options" label="Options" compact={compact} {...panels} />
           <PanelOpener section="objects" label="Layers" compact={compact} {...panels} />
         </div>
         <div className="topbar-pinned">
@@ -103,7 +168,7 @@ export function TopBarOpenMarket({
             {c.pineRunning && <span className="spinner" />}
             {c.pineCount > 0 && <span className="badge">{c.pineCount}</span>}
           </button>
-          <button className="ghost icon inbox-btn" onClick={onOpenAlerts} title="Alerts" aria-label="Alerts">
+          <button ref={alertsRef} className="ghost icon inbox-btn" onClick={onOpenAlerts} title="Alerts" aria-label="Alerts">
             <AlarmIcon />
             {c.activeAlerts > 0 && <span className="inbox-badge alerts-badge" data-testid="alerts-badge">{c.activeAlerts > 99 ? '99+' : c.activeAlerts}</span>}
           </button>
@@ -121,6 +186,12 @@ export function TopBarOpenMarket({
                     <div className="more-row">
                       <span className="more-label">Provider</span>
                       {c.providerSelect}
+                    </div>
+                  )}
+                  {more.chartType && (
+                    <div className="more-row">
+                      <span className="more-label">Chart type</span>
+                      {c.chartTypeMenu(close)}
                     </div>
                   )}
                   {more.live && c.liveButton && (

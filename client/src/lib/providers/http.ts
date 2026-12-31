@@ -46,6 +46,8 @@ export interface DataProvider {
   offline?: boolean;
   /** Supports realtime updates through the server's `/api/live` stream (true exactly when `startLive` is present). */
   supportsLive?: boolean;
+  /** A perpetual futures provider: its charts show the mark price and funding. */
+  hasPerpStats?: boolean;
   /** Opens a realtime candle stream; present only when `supportsLive` is true. */
   startLive?(opts: LiveOptions): LiveHandle;
   /** Timeframes the provider serves itself plus those the server builds from a lower one. */
@@ -59,4 +61,9 @@ export interface DataProvider {
   listSymbols?(signal?: AbortSignal): Promise<SymbolSuggestion[]>;
   searchSymbols?(query: string, signal?: AbortSignal): Promise<SymbolSuggestion[]>;
   fetchHistory(req: HistoryRequest, signal?: AbortSignal): Promise<Candle[]>;
+  /**
+   * For a provider whose timeframes are not sums of one another (synthetic data): `bars` of `interval` cut into bars of
+   * `seconds` that add back up to them, the newest `max` at most. Others fetch their lower timeframes.
+   */
+  splitBars?(bars: readonly Candle[], interval: Interval, seconds: number, max: number): Candle[];
 }

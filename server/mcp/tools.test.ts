@@ -20,12 +20,13 @@ async function run(name: string, args: Record<string, unknown> = {}, deps: ToolD
   return { ...out, data: out.isError ? undefined : JSON.parse(out.text) };
 }
 
-it('offers the read tools, each only reading, and the seven actions', () => {
+it('offers the read tools, each only reading, and the eleven actions', () => {
   const reading = ['list_providers', 'search_symbols', 'get_history', 'get_market_lists', 'list_alerts', 'list_watchlists', 'get_status', 'list_jobs', 'get_job', 'list_strategies'];
+  const trading = ['place_paper_order', 'modify_paper_order', 'cancel_paper_order', 'flatten_paper_position'];
   const acting = ['run_backtest', 'create_alert', 'edit_alert', 'delete_alert', 'create_watchlist', 'add_to_watchlist', 'remove_from_watchlist'];
-  expect(TOOLS.map((t) => t.name)).toEqual([...reading, ...acting]);
-  expect(TOOLS.filter((t) => t.readOnly).map((t) => t.name)).toEqual(reading);
-  expect(TOOLS.filter((t) => t.destructive).map((t) => t.name)).toEqual(['delete_alert', 'remove_from_watchlist']);
+  expect(TOOLS.map((t) => t.name)).toEqual([...reading, ...acting, 'get_paper_account', ...trading]);
+  expect(TOOLS.filter((t) => t.readOnly).map((t) => t.name)).toEqual([...reading, 'get_paper_account']);
+  expect(TOOLS.filter((t) => t.destructive).map((t) => t.name)).toEqual(['delete_alert', 'remove_from_watchlist', 'cancel_paper_order', 'flatten_paper_position']);
   expect(TOOLS.every((t) => t.description && t.inputSchema.type === 'object')).toBe(true);
 });
 
@@ -118,7 +119,7 @@ describe('market data', () => {
 
 describe('what Vost keeps', () => {
   it('list_alerts returns the stored alerts', async () => {
-    world.world.alerts = [{ id: 'a', provider: 'binance', symbol: 'BTCUSDT', level: 1 } as Alert];
+    world.world.alerts = [{ id: 'a', provider: 'binance', symbol: 'BTCUSDT', level: 1 } as unknown as Alert];
     expect((await run('list_alerts')).data).toEqual({ alerts: world.world.alerts });
   });
 
@@ -297,8 +298,8 @@ describe('alert actions', () => {
 
   it('creates, edits and deletes an alert, logging one line each without the note', async () => {
     const { alert } = (await run('create_alert', NEW)).data;
-    expect(alert).toMatchObject({ symbol: 'BTCUSDT', level: 100, note: 'private words', status: 'active' });
-    expect((await run('edit_alert', { id: alert.id, level: '120', note: 'other words' })).data.alert).toMatchObject({ condition: 'crossing-up', level: 120, note: 'other words' });
+    expect(alert).toMatchObject({ symbol: 'BTCUSDT', conditions: [{ kind: 'crosses-above', level: 100 }], note: 'private words', status: 'active' });
+    expect((await run('edit_alert', { id: alert.id, level: '120', note: 'other words' })).data.alert).toMatchObject({ conditions: [{ kind: 'crosses-above', level: 120 }], note: 'other words' });
     expect(world.world.alerts).toHaveLength(1);
     expect((await run('delete_alert', { id: alert.id })).data).toEqual({ deleted: alert.id });
     expect(world.world.alerts).toEqual([]);
@@ -307,6 +308,18 @@ describe('alert actions', () => {
       `[mcp] edit_alert ok (id=${alert.id})`,
       `[mcp] delete_alert ok (id=${alert.id})`,
     ]);
+  });
+
+  it('takes the new fields, and pauses', async () => {
+    const fields = { conditions: [{ kind: 'inside-channel', lower: 1, upper: 2 }], interval: '1h', check: 'close', trigger: 'once-per-bar', expiresAt: '5000', notify: { email: true } };
+    const { alert } = (await run('create_alert', { provider: 'binance', symbol: 'BTCUSDT', ...fields })).data;
+    expect(alert).toMatchObject({ ...fields, expiresAt: 5000, notify: { toast: true, email: true } });
+    expect((await run('edit_alert', { id: alert.id, status: 'paused' })).data.alert).toMatchObject({ status: 'paused' });
+    expect((await run('edit_alert', { id: alert.id, trigger: 'every-time', expiresAt: null })).data.alert).toMatchObject({ status: 'active', trigger: 'every-time', expiresAt: null });
+  });
+
+  it('refuses both forms together', async () => {
+    expect(await run('create_alert', { ...NEW, conditions: [{ kind: 'less-than', level: 1 }] })).toMatchObject({ isError: true, text: expect.stringContaining('not both') });
   });
 
   it('gives the validation message of the service', async () => {
@@ -458,5 +471,59 @@ describe('watchlist actions', () => {
     }
     expect(stored()).toBeUndefined();
     expect(world.world.changes).toEqual([]);
+  });
+});
+
+describe('prefixed symbols', () => {
+  it('get_history takes one with the provider left out and reports the native pair', async () => {
+    world.world.upstream = () => [kline(0)];
+    const out = await run('get_history', { symbol: 'binance:ethusdt', timeframe: '1h', bars: 1 });
+    expect(out.data).toMatchObject({ provider: 'binance', symbol: 'ETHUSDT' });
+    expect(world.urls[0]).toContain('symbol=ETHUSDT');
+  });
+
+  it('get_history asks Yahoo for SAP.DE when given XETR:SAP', async () => {
+    world.world.upstream = () => ({ chart: { result: [] } });
+    await run('get_history', { symbol: 'XETR:SAP', timeframe: '1d' });
+    expect(world.urls[0]).toContain('finance.yahoo.com/v8/finance/chart/SAP.DE');
+  });
+
+  it('refuses a provider that disagrees with the prefix, naming both', async () => {
+    const out = await run('get_history', { provider: 'binance', symbol: 'XETR:SAP', timeframe: '1h' });
+    expect(out.isError).toBe(true);
+    expect(out.text).toBe('provider "binance" does not match the symbol "XETR:SAP", which is on "yahoo"');
+    expect(world.urls).toEqual([]);
+  });
+
+  it('leaves a native symbol with an unknown prefix to the given provider', async () => {
+    world.world.upstream = () => [kline(0)];
+    const out = await run('get_history', { provider: 'binance', symbol: 'FOO:BAR', timeframe: '1h' });
+    expect(out.isError ? out.text : out.data.symbol).toContain('FOO:BAR');
+  });
+
+  it('add_to_watchlist stores the native pair, and remove_from_watchlist takes the prefixed one', async () => {
+    const added = await run('add_to_watchlist', { symbol: 'BINANCE:DOTUSDT' });
+    expect(added.data.added).toEqual({ provider: 'binance', symbol: 'DOTUSDT' });
+    expect(logged.at(-1)).toContain('provider=binance symbol=DOTUSDT');
+    const removed = await run('remove_from_watchlist', { symbol: 'BINANCE:DOTUSDT' });
+    expect(removed.data.removed).toEqual({ provider: 'binance', symbol: 'DOTUSDT' });
+  });
+
+  it('create_alert stores the native pair', async () => {
+    const out = await run('create_alert', { symbol: 'CME:ES', condition: 'crossing', level: 5000 });
+    expect(out.isError ? out.text : out.data.alert).toMatchObject({ provider: 'yahoo', symbol: 'ES=F' });
+  });
+
+  it('finds a Euronext listing with a Yahoo search', async () => {
+    world.world.upstream = (u) => (u.pathname === '/v1/finance/search' ? { quotes: [{ symbol: 'ASML' }, { symbol: 'ASML.AS' }] } : { chart: { result: [] } });
+    await run('get_history', { symbol: 'EURONEXT:ASML', timeframe: '1d' });
+    expect(world.urls.some((u) => u.includes('/v8/finance/chart/ASML.AS'))).toBe(true);
+    const none = await run('get_history', { symbol: 'EURONEXT:NOPE', timeframe: '1d' });
+    expect(none.text).toContain('No Euronext listing found for "NOPE"');
+  });
+
+  it('asks for a provider only in search_symbols', () => {
+    const requiring = TOOLS.filter((t) => t.inputSchema.required?.includes('provider')).map((t) => t.name);
+    expect(requiring).toEqual(['search_symbols']);
   });
 });

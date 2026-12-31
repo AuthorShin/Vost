@@ -17,6 +17,7 @@ import { anchorRange } from '../../../lib/drawings';
 import { sideDistance } from '../../../lib/geometry/shapes';
 import { CAPTION_TOOLS, TOOLS } from './index';
 import type { DrawingTool, ToolView } from './types';
+import { rectangle } from './rectangle';
 
 function view(tool: DrawingTool, text = '', style: Record<string, unknown> = {}): ToolView {
   return {
@@ -169,6 +170,20 @@ describe('path and polyline', () => {
     expect((view(polyline).style.fillOpacity as number) > 0).toBe(true);
     expect((polyline.settings ?? []).map((f) => f.key)).toEqual(['color', 'width', 'lineStyle', 'fillColor', 'fillOpacity']);
   });
+  it('draws an arrow at an end as two open strokes into the tip, sized by the width', () => {
+    const seen: [string, number, number][] = [];
+    const record = new Proxy({} as Record<string, unknown>, {
+      get: (t, k: string) => (k in t ? t[k] : (x: number, y: number) => void ((k === 'moveTo' || k === 'lineTo') && seen.push([k, Math.round(x), Math.round(y)]))),
+      set: (t, k: string, v) => ((t[k] = v), true),
+    }) as unknown as CanvasRenderingContext2D;
+    const line = [{ x: 0, y: 100 }, { x: 100, y: 100 }];
+    path.draw(record, line, view(path, '', { arrowEnd: true, width: 10 }), { selected: false });
+    expect(seen.slice(2)).toEqual([['moveTo', 51, 135], ['lineTo', 100, 100], ['lineTo', 51, 65]]);
+  });
+  it('marks a path with its own dot, and a polyline with the usual ring', () => {
+    expect(path.paintMark).toBeDefined();
+    expect(polyline.paintMark).toBeUndefined();
+  });
   it('label every price and the first and last time while selected', () => {
     const a = [1, 2, 3].map((n) => ({ time: n, price: n * 10 }));
     expect(path.axisLabels!(a, {}, true)).toEqual({ price: [10, 20, 30], time: [1, 3] });
@@ -222,6 +237,18 @@ describe('brush and highlighter', () => {
           expect(() => t.draw(ctx, pts, view(t, '', { smoothing }), { selected: true })).not.toThrow();
         }
       }
+    }
+  });
+  it('keep their own colour and translucency while selected', () => {
+    for (const t of [brush, highlighter, path]) {
+      const strokes: unknown[] = [];
+      const record = new Proxy({} as Record<string, unknown>, {
+        get: (o, k: string) => (k in o ? o[k] : () => undefined),
+        set: (o, k: string, v) => (k === 'strokeStyle' && strokes.push(v), (o[k] = v), true),
+      }) as unknown as CanvasRenderingContext2D;
+      for (const selected of [false, true]) t.draw(record, line, view(t), { selected });
+      expect(strokes).toHaveLength(2);
+      expect(strokes[1], t.id).toBe(strokes[0]);
     }
   });
   it('have the declared defaults', () => {
@@ -399,5 +426,18 @@ describe('curves', () => {
   });
   it('take the path line settings', () => {
     expect((curve.settings ?? []).map((f) => f.key)).toEqual(['color', 'opacity', 'width', 'lineStyle', 'arrowStart', 'arrowEnd']);
+  });
+});
+
+describe('rectangle time span', () => {
+  const spanOf = (tool: DrawingTool, times: number[], style: Record<string, unknown> = {}, content = { text: '', width: 400 }) =>
+    tool.timeSpan!(times.map((time) => ({ time, price: 1 })), resolveStyle(tool.settings ?? [], style, undefined).values, content);
+
+  it('runs from anchor to anchor, open on an extended side of the screen', () => {
+    for (const times of [[10, 20], [20, 10]]) {
+      expect(spanOf(rectangle, times)).toEqual({ from: 10, to: 20 });
+      expect(spanOf(rectangle, times, { extendLeft: true })).toEqual({ from: -Infinity, to: 20 });
+      expect(spanOf(rectangle, times, { extendRight: true })).toEqual({ from: 10, to: Infinity });
+    }
   });
 });

@@ -6,6 +6,8 @@ import {
   MAX_LEVELS,
   VISIBILITY_FIELDS,
   addLevel,
+  matchShowOnPreset,
+  showOnPreset,
   cleanLevels,
   colorHex,
   cssColor,
@@ -41,13 +43,13 @@ describe('default styles equal the look drawings had before styles', () => {
   it('horizontal line', () => {
     const v = defaults('horizontalLine');
     expect(colorHex(v.color)).toBe(theme.amber);
-    expect(cssColor(v.color, v.opacity as number)).toBe('rgba(245,158,11,0.85)');
+    expect(cssColor(v.color, v.opacity as number)).toBe('rgba(224,175,104,0.85)');
     expect(v).toMatchObject({ width: 1.5, lineStyle: 'solid', showLabel: true, labelColor: 'amber' });
   });
   it('rectangle', () => {
     const v = defaults('rectangle');
     expect(colorHex(v.color)).toBe(theme.accent);
-    expect(cssColor(v.fillColor, v.fillOpacity as number)).toBe('rgba(59,130,246,0.15)');
+    expect(cssColor(v.fillColor, v.fillOpacity as number)).toBe('rgba(224,224,224,0.15)');
     expect(v).toMatchObject({ width: 1.5, lineStyle: 'solid', extendLeft: false, extendRight: false });
   });
   it('fibonacci retracement', () => {
@@ -91,7 +93,7 @@ describe('default styles equal the look drawings had before styles', () => {
   it('text', () => {
     const v = defaults('text');
     expect(colorHex(v.color)).toBe(theme.text);
-    expect(cssColor(v.backgroundColor, v.backgroundOpacity as number)).toBe('rgba(23,23,27,0.92)');
+    expect(cssColor(v.backgroundColor, v.backgroundOpacity as number)).toBe('rgba(31,31,31,0.92)');
     expect(colorHex(v.borderColor)).toBe(theme.border3);
     expect(v).toMatchObject({ size: 12, bold: false, italic: false, align: 'left', wrap: true, wrapWidth: 240 });
   });
@@ -291,5 +293,29 @@ describe('the choice kind', () => {
     const f = getTool('regressionTrend')!.settings!.find((x) => x.key === 'source')!;
     expect(f.options?.map((o) => o.value)).toEqual(['close', 'open', 'high', 'low', 'hl2', 'hlc3', 'ohlc4']);
     expect(f.default).toBe('close');
+  });
+});
+
+describe('show-on presets', () => {
+  const six = (s: number, m: number, h: number, d: number, w: number, mo: number) => ({
+    showSeconds: !!s, showMinutes: !!m, showHours: !!h, showDays: !!d, showWeeks: !!w, showMonths: !!mo,
+  });
+
+  it('writes the six switches relative to hours', () => {
+    expect(showOnPreset('hours', 'all')).toEqual(six(1, 1, 1, 1, 1, 1));
+    expect(showOnPreset('hours', 'above')).toEqual(six(0, 0, 1, 1, 1, 1));
+    expect(showOnPreset('hours', 'below')).toEqual(six(1, 1, 1, 0, 0, 0));
+    expect(showOnPreset('hours', 'only')).toEqual(six(0, 0, 1, 0, 0, 0));
+  });
+  it('finds the preset of a drawing, and none for a custom mix', () => {
+    for (const preset of ['all', 'above', 'below', 'only'] as const) expect(matchShowOnPreset(showOnPreset('hours', preset)!, 'hours')).toBe(preset);
+    expect(matchShowOnPreset({}, 'hours')).toBe('all');
+    expect(matchShowOnPreset(six(1, 0, 1, 0, 1, 0), 'hours')).toBeNull();
+  });
+  it('offers only All intervals when the kind is unknown', () => {
+    expect(showOnPreset(null, 'all')).toEqual(six(1, 1, 1, 1, 1, 1));
+    for (const preset of ['above', 'below', 'only'] as const) expect(showOnPreset(null, preset)).toBeNull();
+    expect(matchShowOnPreset({}, null)).toBe('all');
+    expect(matchShowOnPreset(six(0, 0, 1, 0, 0, 0), null)).toBeNull();
   });
 });

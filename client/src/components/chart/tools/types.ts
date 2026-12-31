@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { OhlcBar, Pt } from '../../../lib/drawingGeometry';
 import type { SettingField } from '../../../lib/drawingStyle';
 import type { Anchor, AnchorSpec, Drawing } from '../../../lib/drawings';
+import type { TimeSpan } from '../viewWindow';
 
 export type ToolRenderOpts = { selected: boolean };
 
@@ -120,6 +121,14 @@ export interface DrawingTool {
    */
   axisLabels?(anchors: readonly Anchor[], style: Readonly<Record<string, unknown>>, selected: boolean, times?: readonly number[], candles?: readonly OhlcBar[]): AxisLabels;
   /**
+   * The times (unix seconds; an open side is -Infinity or Infinity) the drawing may paint or be hit at. A drawing
+   * whose span misses the visible window (see `viewWindow`) is skipped, so the span covers everything `draw` puts
+   * on the pane, including what it continues past its anchors or keeps on screen by clamping it into the pane.
+   * Pixel-sized content may reach up to one pane width (`width`) past the span; wider content needs an open span.
+   * Absent: always painted.
+   */
+  timeSpan?(anchors: readonly Anchor[], style: Readonly<Record<string, unknown>>, content: { text: string; width: number }): TimeSpan;
+  /**
    * While a drawing with more than two anchors is placed, `pts` holds fewer points than `anchors` (the placed ones
    * and the moving one; a ranged tool holds anywhere from two up to its max): draw what can be drawn, never throw.
    */
@@ -133,6 +142,10 @@ export interface DrawingTool {
   popup?(ctx: CanvasRenderingContext2D, pts: Pt[], view: ToolView): void;
   /** Whether a press at p is on the open popup, so a pinned popup can be pressed (it selects the drawing). */
   popupHit?(pts: Pt[], p: Pt, view: ToolView, tolerance?: number): boolean;
+  /** The points marked while the drawing is selected, when they are not its handles (they cannot be dragged). */
+  marks?(pts: Pt[]): Pt[];
+  /** Draws a mark or handle of this tool, when not the usual ring. */
+  paintMark?(ctx: CanvasRenderingContext2D, p: Pt): void;
   /** Where the selection handles go. */
   handles(pts: Pt[], view: ToolView): Pt[];
   /** Adjusts the pixels of a drawing once, when its last anchor is placed (the fixed Gann square makes itself square). It may return more points than were placed (a curve adds its control points). */

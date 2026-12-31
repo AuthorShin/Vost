@@ -106,6 +106,80 @@ export interface ProviderInfo {
   hasSymbolList: boolean;
   /** `/api/search` finds symbols by name. */
   hasSearch: boolean;
+  /** A perpetual futures provider: `/api/perp-stats` answers its mark price and funding. */
+  hasPerpStats: boolean;
+}
+
+/** A perpetual contract's mark price and funding, as `GET /api/perp-stats` sends it. */
+export interface PerpStats {
+  markPrice: number;
+  /** A fraction: 0.000047 means 0.0047%. */
+  fundingRate: number;
+  /** When the next funding settles, unix milliseconds. */
+  nextFundingTime: number;
+  /** Null when the exchange does not say. */
+  fundingIntervalHours: number | null;
+}
+
+/** One symbol of one provider, as `GET /api/quotes` is asked for it. */
+export interface QuoteKey {
+  provider: string;
+  symbol: string;
+}
+
+/** The numbers of a quote, from the last 24 hourly bars. */
+export interface QuoteValues {
+  /** The last close. */
+  last: number;
+  /** Percent from the first bar's open to `last`, to 2 decimals; null when that open is 0. */
+  changePct: number | null;
+  /** The closes, oldest first. */
+  points: number[];
+}
+
+export type Quote = QuoteKey & QuoteValues;
+
+/** A symbol whose quote could not be loaded. */
+export type QuoteError = QuoteKey & { error: string };
+
+/** One entry of the `GET /api/quotes` answer. */
+export type QuoteResult = Quote | QuoteError;
+
+/** One listing of a coin against a US dollar quote. */
+export interface Venue {
+  provider: string;
+  symbol: string;
+  kind: 'spot' | 'perp';
+  /** The `PREFIX:TICKER` name, such as `BINANCE:BTCUSDT.P`. */
+  name: string;
+}
+
+/** The `GET /api/venues` answer. */
+export interface VenuesResult {
+  base: string;
+  venues: Venue[];
+  /** Ids of the providers whose symbol list could not be loaded. */
+  failed: string[];
+}
+
+/** What a symbol's market is, as `GET /api/market-info` sends it: the legend's currency and feed badge. */
+export interface MarketInfo {
+  /** Display name of the exchange. */
+  exchange: string;
+  /** Id in the `MARKETS` table (`shared/markets.ts`), or null when the market is not in it. */
+  marketId: string | null;
+  currency: string | null;
+  /** IANA zone of the exchange. */
+  timeZone: string;
+  /** Today's or the next regular session, unix seconds; both null when the market trades around the clock. */
+  sessionStart: number | null;
+  sessionEnd: number | null;
+  /** Whether Vost streams this market's candles. */
+  live: boolean;
+  /** Delay of the data in minutes, or null when unknown. */
+  delayMinutes: number | null;
+  /** One line: where the delay figure comes from. */
+  source: string;
 }
 
 /** Body of every non-2xx API response. */

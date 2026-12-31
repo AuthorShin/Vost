@@ -1,53 +1,102 @@
-baseline on 1d: panes=4 legends=2 emaPixels=1668 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
+baseline on 1d: panes=4 legends=2 emaPixels=1602 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
 ok   baseline: RSI and Pine legends, the EMA drawn
 ok   gear title is Settings
 ok   titled EMA
-ok   tabs Inputs, Style, Visibility - Inputs,Style,Visibility
-before length edit: panes=4 legends=2 emaPixels=1668 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
+ok   tabs Source, Style, Visibility - Source,Style,Visibility
+ok   no template
+ok   no OK or Cancel
+before length edit: panes=4 legends=2 emaPixels=1602 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
 ok   the row follows the dialog - 20
-after length 20: panes=4 legends=2 emaPixels=1616 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
-ok   the chart redrew the EMA - 1668 -> 1616
+after length 20: panes=4 legends=2 emaPixels=1539 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
+ok   the chart redrew the EMA - 1602 -> 1539
 ok   0 is refused in place - Enter a number from 1 to 2000.
 ok   the row keeps 20
-ok   the row follows
-ok   Cancel put the opening length back (200) - 200
-ok   Escape put it back (200) - 200
+ok   the close button kept 77 - 77
+ok   Escape kept 55 - 55
+ok   Learn more links the guide - /docs/charts.html#moving-average-length
+ok   Escape closed the popover, not the dialog
+ok   focus is back on the ?
+ok   a click outside closed it
+ok   Length stays, whatever the case
+ok   no Style row matches
+ok   the two legend rows
+ok   Escape closed the search alone
+ok   all rows are back
+ok   the row names it
+ok   an edit leaves no template
+ok   applying brings back 34
+ok   overwritten and named
+ok   the template is stored once, with 89 - {"ema":[{"name":"Swing","params":{"length":89}}]}
+ok   deleted
+ok   not modal
+ok   kept inside the window - {"x":1020,"y":0,"width":420,"height":260}
+ok   the chart takes the pointer
+ok   the panel stays open while the chart is dragged
+ok   back to a dialog
+ok   the four sections - Calculation,Display,Bands
+ok   no Momentum length in Line style with direction off
+ok   no band multipliers with Bands off
+ok   a new VWAP reads Session Typical - VWAP Session Typical 56.55
+ok   Calculation, Display, Colors, Bands - Calculation,Display,Colors,Bands
+ok   Momentum length 9
+ok   five sources
+ok   Typical is described and ticked
+ok   Escape closed the list alone
+ok   ten anchor periods
+ok   the list is inside the window - {"x":721,"y":380,"width":230,"height":280}
+ok   the note
+ok   no colour button
+ok   band multipliers 1, 2, 0
 ok   one row for the EMA plot
-EMA before styling: panes=4 legends=2 emaPixels=1668 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
-legend row before: EMA 200 70.15
+EMA before styling: panes=4 legends=2 emaPixels=1539 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
+legend row before: EMA 20 59.09
 ok   the popover has swatches, Opacity, Thickness and Line style
 ok   six plot types
-EMA as a step line: panes=4 legends=2 emaPixels=2039 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
-ok   the step line is drawn - 1668 -> 2039
-EMA as circles: panes=4 legends=2 emaPixels=1534 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
-ok   circles are drawn - 2039 -> 1534
-legend row at precision 4: EMA 200 70.1522
-ok   the legend value has four decimals - EMA 200 70.1522
-legend row without values: EMA 200
-ok   the row keeps its name but shows no value - EMA 200
+EMA as a step line: panes=4 legends=2 emaPixels=1980 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
+ok   the step line is drawn - 1539 -> 1980
+EMA as circles: panes=4 legends=2 emaPixels=1397 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
+ok   circles are drawn - 1980 -> 1397
+legend row at precision 4: EMA 20 59.0890
+ok   the legend value has four decimals - EMA 20 59.0890
+legend row without values: EMA 20
+ok   the row keeps its name but shows no value - EMA 20
 legend row without inputs: EMA
 ok   the row is named EMA, without its length - EMA
 EMA plot turned off: panes=4 legends=2 emaPixels=0 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
 ok   a plot turned off draws nothing - 0
-after Cancel: panes=4 legends=2 emaPixels=1668 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
-ok   Cancel brought the original EMA back - 1668 -> 1668
-ok   and its legend row - EMA 200 70.15
-ok   six kinds, all on
-EMA hidden on 1m: panes=4 legends=2 emaPixels=0 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
-ok   the EMA is gone on minutes
-EMA on 1h: panes=4 legends=2 emaPixels=1804 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
-ok   the EMA is back on hours
-RSI hidden on minutes, on 1d: panes=4 legends=2 emaPixels=1736 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
-ok   on days: all panes, 2 legends
+after Reset: panes=4 legends=2 emaPixels=1602 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
+ok   Reset brought the original EMA back - 1539 -> 1602
+ok   All intervals is on
+ok   no Intervals row while it is on
+ok   off
+ok   1 selected
+ok   standard intervals, shortest first - 1m 2m 3m 5m 10m 15m 30m 45m 1h 90m 2h 4h 6h 8h 12h 1d 3d 1w 1M 3M 6M 1Y
+ok   the current interval is ticked
+ok   the checklist scrolls
+ok   it opens with the ticked interval in view - 693 in 567.5+264
+ok   Escape closed the checklist alone
+ok   a click outside closed it
+ok   search keeps All intervals alone
+ok   2 selected
+ok   only 1h is ticked
+EMA on 1h only, on 1d: panes=4 legends=2 emaPixels=0 [RSI 14 37.47 | Momentum pair 10 Fast -0.6709 Slow -0.3023]
+ok   the EMA is gone on 1d at once
+EMA on 1h only, on 1m: panes=4 legends=2 emaPixels=0 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
+ok   the EMA is gone on 1m
+EMA on 1h: panes=4 legends=2 emaPixels=1691 [RSI 14 44.00 | Momentum pair 10 Fast -0.3448 Slow -0.1783]
+ok   the EMA is drawn on 1h
+RSI on 1d only, on 1d: panes=4 legends=2 emaPixels=0 [RSI 14 37.47 | Momentum pair 10 Fast -0.6709 Slow -0.3023]
+ok   on 1d: all panes, 2 legends
 on 1m: panes=3 legends=1 emaPixels=0 [Momentum pair 10 Fast -0.3448 Slow -0.1783]
-ok   on minutes: one pane fewer, 1 legend, the Pine pane left - Momentum pair 10 Fast -0.3448 Slow -0.1783
-back on 1d: panes=4 legends=2 emaPixels=1736 [Momentum pair 10 Fast -0.3448 Slow -0.1783 | RSI 14 44.00]
-ok   back on days: all panes
+ok   on 1m: one pane fewer, 1 legend, the Pine pane left - Momentum pair 10 Fast -0.3448 Slow -0.1783
+back on 1d: panes=4 legends=2 emaPixels=0 [Momentum pair 10 Fast -0.3448 Slow -0.1783 | RSI 14 44.00]
+ok   back on 1d: all panes
 ok   a new EMA starts from the saved length (20) - 20
-ok   and hides on minutes
+ok   and starts with All intervals off
+ok   with the same tick
 ok   Reset goes to the saved default (20)
-ok   the default is stored in the prefs - {"ema":{"params":{"length":20},"hideOn":["minutes"]}}
-ok   no Save as default for Pine
+ok   the default is stored in the prefs - {"ema":{"params":{"length":20},"showOn":["1h"]}}
+ok   no Use for new ones for Pine
 ok   rows Upper, Middle, Lower
 ok   values before
 BB legend row without Upper: BB 20, 2 Middle 59.98 Lower 52.86
@@ -56,4 +105,20 @@ ok   rows Fast, Slow and the Zero hline
 ok   the hline has no plot type
 Fast colour rgb(8, 153, 129) -> rgb(255, 0, 0)
 ok   the legend shows the plot in red - rgb(255, 0, 0)
-ok   Cancel put the colour back
+ok   Reset put the colour back
+ok   sections in order - Line,Plots,Plot settings,Price marker,Output values,Input values
+ok   Width 2 and Raw
+ok   the defaults
+ok   Smooth draws other pixels - 687070744 -> 866162028
+ok   Width 4 draws a thicker line - 1071 -> 3578
+ok   Reset: Raw, width 2, the first pixels - 687070744 -> 687070744
+ok   the line is unbroken before - 5
+ok   gaps over the weekends - 5 -> 76
+ok   the smoothed line has them too - 75
+ok   an area plot has the gaps - 76
+ok   off again: unbroken
+ok   the name is drawn beside the value - 1016 -> 2141
+ok   a price line runs across the pane - 43 -> 549
+ok   the plot row switch follows
+ok   Name label is disabled without the Axis label
+ok   the Pine line has gaps over the weekends - 9 -> 73

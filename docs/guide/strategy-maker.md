@@ -20,7 +20,7 @@ The chart pans, zooms and resizes with the window, and works on a narrow screen 
 
 Once candles are showing, a toolbar above the chart lets you mark the trades you would have taken, with a brush. These marks are what the tool learns a strategy from; you need at least 30 of them.
 
-- **Brush long** and **Brush short**: pick one (it shows as pressed), then press on the chart, drag across some bars and let go. The bars from the first to the last one you touched become one trade, shaded green for long or red for short, with an entry and an exit marker. Dragging right to left gives the same trade. A plain click, or a drag over a single bar, marks nothing.
+- **Brush long** and **Brush short**: pick one (it shows as pressed), then press on the chart, drag across some bars and let go. The bars from the first to the last one you touched become one trade, shaded in the rising candle colour for long or the falling one for short (the [Chart colors](getting-started.md#the-settings-popup) palette), with an entry and an exit marker. Dragging right to left gives the same trade. A plain click, or a drag over a single bar, marks nothing.
 - **Eraser**: drag over trades to remove every one you touch.
 - **Undo**, **Redo** and **Clear** (which asks first) work on the marks of this chart.
 - While a tool is on, dragging paints instead of moving the chart. Press the tool again, or **Escape**, to pan and zoom as before. One finger paints on a touch screen.
@@ -165,7 +165,7 @@ The results start with how many combinations were tried, how many met a target a
 
 ## Where Find and the market search run
 
-By default Find, Retrain and **Search markets** run in your browser, in a background worker of the page, and stop when the page closes. In **Settings**, **Heavy jobs** lets you pick **Server** instead (see [The Settings popup](getting-started.md#the-settings-popup) and [Where heavy jobs run](backtesting.md#where-heavy-jobs-run)). A choice applies to the next run; a run already going is not moved.
+By default Find, Retrain and **Search markets** run in your browser, in a background worker of the page, and stop when the page closes. In **Settings**, **Performance**, **Heavy jobs** lets you pick **Server** instead (see [The Settings popup](getting-started.md#the-settings-popup) and [Where heavy jobs run](backtesting.md#where-heavy-jobs-run)). A choice applies to the next run; a run already going is not moved.
 
 With **Auto** picked, Find, Retrain and the market search each run where the Settings benchmark found them faster (Retrain uses the Find time); the progress line says "Running on the server (Auto)" or "Running in the browser (Auto: ...)", and with no benchmark Auto runs in the browser (see [The benchmark and Auto](backtesting.md#the-benchmark-and-auto)).
 

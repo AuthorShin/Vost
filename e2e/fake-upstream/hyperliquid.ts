@@ -1,10 +1,12 @@
 /**
  * Hyperliquid in the real formats: `POST /info` (`meta`, `spotMeta`,
- * `candleSnapshot`) and the `candle` websocket subscription. The spot token
+ * `metaAndAssetCtxs`, `candleSnapshot`, `recentTrades`) and the `candle` websocket subscription. The spot token
  * positions differ from their `index` on purpose, like the real list.
  */
 import { bars, barAt, TIMEFRAME_SECONDS } from './data.ts';
 import type { Subscription } from './live.ts';
+import { hyperliquidBook, hyperliquidTrades } from './orderFlowExchanges.ts';
+import { hyperliquidRecentTrades } from './tradeHistory.ts';
 
 export const HYPERLIQUID_HOST = 'api.hyperliquid.xyz';
 
@@ -27,7 +29,7 @@ const num = (v: unknown): number | undefined => (typeof v === 'number' && Number
 
 /** The reply to one `/info` request body. */
 export function hyperliquidInfo(rawBody: string, nowSec: number): { status: number; body: unknown } {
-  let req: { type?: string; req?: { coin?: string; interval?: string; startTime?: number; endTime?: number } };
+  let req: { type?: string; coin?: string; req?: { coin?: string; interval?: string; startTime?: number; endTime?: number } };
   try {
     req = JSON.parse(rawBody);
   } catch {
@@ -39,7 +41,16 @@ export function hyperliquidInfo(rawBody: string, nowSec: number): { status: numb
       body: { universe: [...PERPS.map((name) => ({ name, szDecimals: 3, maxLeverage: 20 })), { name: 'MATIC', szDecimals: 1, maxLeverage: 20, isDelisted: true }] },
     };
   }
+  if (req.type === 'metaAndAssetCtxs') {
+    // BTC pays negative funding here, so a capture shows both colours.
+    const ctxs = PERPS.map((name) => ({ markPx: String(bars(name, { step: 60, limit: 1, nowSec })[0].close), funding: name === 'BTC' ? '-0.0000125' : '0.0000125' }));
+    return { status: 200, body: [{ universe: PERPS.map((name) => ({ name, szDecimals: 3, maxLeverage: 20 })) }, ctxs] };
+  }
   if (req.type === 'spotMeta') return { status: 200, body: { tokens: SPOT_TOKENS, universe: SPOT_PAIRS } };
+  if (req.type === 'recentTrades' && req.coin) {
+    const known = PERPS.includes(req.coin) || SPOT_PAIRS.some((p) => p.name === req.coin);
+    return known ? { status: 200, body: hyperliquidRecentTrades(req.coin, nowSec) } : { status: 500, body: null };
+  }
   if (req.type === 'candleSnapshot' && req.req?.coin) {
     const { coin, interval = '' } = req.req;
     const step = TIMEFRAME_SECONDS[interval];
@@ -56,10 +67,12 @@ export function hyperliquidInfo(rawBody: string, nowSec: number): { status: numb
   return { status: 422, body: null };
 }
 
-/** `{method:'subscribe', subscription:{type:'candle', coin, interval}}`. */
+/** `{method:'subscribe', subscription:{type:'candle', coin, interval}}`, or `trades` / `l2Book` for a coin. */
 export function hyperliquidSubscription(msg: unknown): Subscription | null {
   const m = msg as { method?: string; subscription?: { type?: string; coin?: string; interval?: string } };
   const sub = m?.method === 'subscribe' ? m.subscription : undefined;
+  if (sub?.coin && sub.type === 'trades') return hyperliquidTrades(sub.coin);
+  if (sub?.coin && sub.type === 'l2Book') return hyperliquidBook(sub.coin);
   const step = sub?.interval ? TIMEFRAME_SECONDS[sub.interval] : undefined;
   if (sub?.type !== 'candle' || !sub.coin || !step) return null;
   const coin = sub.coin;

@@ -8,8 +8,13 @@
  */
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { DEFAULT_PRICE_SCALE_MODE, type PriceScaleModeId } from '../lib/priceScaleMode';
+import { DEFAULT_CHART_TYPE, type ChartTypeId } from '../lib/chartTypes';
+import { DEFAULT_FOOTPRINT_SETTINGS, sanitizeFootprintSettings, type FootprintSettings } from '../lib/footprintSettings';
+import { DEFAULT_TPO_SETTINGS, sanitizeTpoSettings, type TpoSettings } from '../lib/tpoSettings';
 import { applyKline, mergeCandles } from '../lib/applyKline';
 import { MAX_BARS, intervalSeconds, parseInterval } from '../../../shared/market.ts';
+import { toPrefixed } from '../../../shared/symbolPrefixes.ts';
+import { orderFlowSupport } from '../../../shared/orderFlow.ts';
 import type { Candle, Dataset, Interval } from '../types';
 import { uid } from '../types';
 import type { BacktestResult, BacktestConfig, BacktestStage } from '../lib/backtest/types';
@@ -33,7 +38,7 @@ import type { MessageSeverity } from '../lib/messages';
 import type { PineCalculation, PineError, PineInputValue, PineResult, PineRunOutcome } from '../lib/pine/types';
 import { type Source } from '../../../shared/timeframes.ts';
 import type { HistoryRequest, LiveHandle, LiveStatus } from '../lib/providers/http';
-import { getProvider, type SymbolSuggestion } from '../lib/providers';
+import { getProvider } from '../lib/providers';
 import { HISTORY_MAX_BARS, HISTORY_PAGE_BARS, belowHistoryCap, isHistoryStart, nextPageRequest, runPageBars, type HistoryLoading } from '../lib/historyPaging';
 import { ApiHttpError } from '../lib/providers/api';
 import { servable } from '../lib/customTimeframes';
@@ -53,6 +58,7 @@ import { nextPineSelection } from '../lib/pineSelection';
 import { CancelledError, workerCall } from './worker';
 import { reattachJobs, runJob, runOptimizerJob, ServerRestartedError, type JobRun, type JobSetting, type JobOptions } from './jobs';
 import { AUTO_UNMEASURED } from '../lib/benchmark';
+import { LARGE_DATA_BARS, afterPaint, nextTask } from '../lib/afterPaint';
 import type { BroadcastOpt, SyncChange } from '../lib/layoutSync';
 
 /** Latest Pine run of one indicator entry. `result` is kept while a newer run is in flight. */
@@ -61,6 +67,8 @@ export interface PineRunState {
   result?: PineResult;
   /** The candles `result` was computed on (its values align 1:1 with these). */
   candles?: Candle[];
+  /** The `dataKey` of the data set those candles belong to: after a switch the result is not of the chart's series. */
+  dataKey?: string;
   error?: PineError;
 }
 
@@ -122,6 +130,9 @@ export interface ChartInitial {
   showTrades: boolean;
   btRange: TimeRange;
   priceScaleMode: PriceScaleModeId;
+  chartType: ChartTypeId;
+  footprintSettings: FootprintSettings;
+  tpoSettings: TpoSettings;
 }
 
 export function defaultChartInitial(): ChartInitial {
@@ -138,6 +149,9 @@ export function defaultChartInitial(): ChartInitial {
     showTrades: true,
     btRange: { from: null, to: null },
     priceScaleMode: DEFAULT_PRICE_SCALE_MODE,
+    chartType: DEFAULT_CHART_TYPE,
+    footprintSettings: { ...DEFAULT_FOOTPRINT_SETTINGS },
+    tpoSettings: { ...DEFAULT_TPO_SETTINGS },
   };
 }
 
@@ -179,9 +193,19 @@ export interface ChartState {
   showTrades: boolean;
   /** How the main pane's price scale maps prices (persisted per chart). */
   priceScaleMode: PriceScaleModeId;
+  /** How the main price series is drawn (persisted per chart). */
+  chartType: ChartTypeId;
+  /** The Volume Footprint's settings (persisted per chart). */
+  footprintSettings: FootprintSettings;
+  tpoSettings: TpoSettings;
   /** Pine run state by indicator id (not persisted). */
   pineRuns: Record<string, PineRunState>;
   selectedPineId: string | null;
+
+  /** Whether the Tape view stands in the chart's place (not persisted, not synced). */
+  tape: boolean;
+  /** Whether the Tape view is zoomed in far enough for microstructure mode (not persisted, not synced). */
+  tapeMicro: boolean;
 
   /* market data */
   candles: Candle[];
@@ -252,9 +276,9 @@ export interface ChartState {
 
   /** A one-shot request to show a time span on the chart (set after a run extended history); the chart applies it and clears it. */
   viewRequest: { from: number; to: number; id: string } | null;
+  /** A one-shot request to pick a drawing tool (the rail entry's key); the chart's panel consumes and clears it. */
+  toolRequest: { key: string; id: string } | null;
 
-  symbolQuery: string;
-  symbolSuggestions: SymbolSuggestion[];
 
   /* actions */
   setProvider(id: string, opts?: BroadcastOpt): void;
@@ -262,6 +286,10 @@ export interface ChartState {
   openWatchItem(providerId: string, symbol: string, opts?: BroadcastOpt): void;
   setSymbol(symbol: string, opts?: { load?: boolean } & BroadcastOpt): void;
   setTimeframe(tf: Interval, opts?: { load?: boolean } & BroadcastOpt): void;
+  /** Turns the Tape view on (only on a market with order flow) or off; the chart behind it is kept as it is. */
+  setTape(on: boolean): void;
+  /** The Tape view reports whether microstructure is engaged. */
+  setTapeMicro(on: boolean): void;
   setBars(bars: number): void;
   loadData(): Promise<void>;
   /**
@@ -275,6 +303,8 @@ export interface ChartState {
    */
   loadHistoryTo(time: number, opts?: { pageBars?: number; run?: boolean }): Promise<HistoryToResult>;
   clearViewRequest(): void;
+  requestTool(entryKey: string): void;
+  clearToolRequest(): void;
   clearData(): void;
   addDataset(input: { name: string; candles: Candle[]; source: string; description: string; barSeconds: number; barLabel: string }): string;
   saveCurrentDataset(name?: string): void;
@@ -283,9 +313,16 @@ export interface ChartState {
   /** Adds an indicator and returns its id. */
   addIndicator(kind: IndicatorKind): string;
   removeIndicator(id: string): void;
-  updateIndicator(id: string, patch: Partial<Pick<IndicatorSpec, 'params' | 'color' | 'visible' | 'source' | 'hideOn' | 'style'>> & { inputs?: Record<string, PineInputValue>; calculation?: PineCalculation }): void;
+  /** Removes several indicators in one update. */
+  removeIndicators(ids: readonly string[]): void;
+  /** Puts these specs on the chart in place of its own, in one update; each Pine one runs on this chart's bars. */
+  replaceIndicators(specs: readonly IndicatorSpec[]): void;
+  updateIndicator(id: string, patch: Partial<Pick<IndicatorSpec, 'params' | 'color' | 'visible' | 'source' | 'showOn' | 'style'>> & { inputs?: Record<string, PineInputValue>; calculation?: PineCalculation }): void;
   /** Replaces a whole indicator spec (the settings dialog's Cancel and Reset); Pine reruns when what it computes from differs. */
   restoreIndicator(id: string, spec: IndicatorSpec): void;
+  /** The indicator whose settings dialog this chart shows (not saved). */
+  settingsId: string | null;
+  openIndicatorSettings(id: string | null): void;
   /** Pine: keeps edited editor text as a draft (no run); cleared when it equals the applied source. */
   setPineDraft(id: string, text: string): void;
   /** Pine: puts the draft on the chart as the source and runs it once. No-op without a draft. */
@@ -293,7 +330,10 @@ export interface ChartState {
   /** Re-runs every Pine indicator (a setting that changes what a run sees). */
   rerunPine(): void;
   setShowTrades(v: boolean): void;
-  setPriceScaleMode(mode: PriceScaleModeId): void;
+  setPriceScaleMode(mode: PriceScaleModeId, opts?: BroadcastOpt): void;
+  setChartType(type: ChartTypeId): void;
+  setFootprintSettings(patch: Partial<FootprintSettings>): void;
+  setTpoSettings(patch: Partial<TpoSettings>): void;
   setBtConfig(patch: Partial<BacktestConfig>): void;
   setBtRange(range: TimeRange): void;
   /**
@@ -325,12 +365,10 @@ export interface ChartState {
   cancelOptimizer(): void;
   applyOptimizeRow(row: OptimizeRow): Promise<void>;
   setLive(v: boolean): void;
-  searchSymbols(query: string): Promise<void>;
 }
 
 export type ChartStore = StoreApi<ChartState>;
 
-/** A spec with an empty `hideOn` list stored as no list at all. */
 const RISK_NEEDS_STOP = 'Risk per trade needs a stop loss';
 
 /** Risk sizing is set but no stop loss is on (Pine sizes in its own script, so it is exempt). */
@@ -377,10 +415,11 @@ export async function withRoleSources(config: BacktestConfig): Promise<BacktestC
   };
 }
 
-function withoutEmptyHideOn(spec: IndicatorSpec): IndicatorSpec {
+/** A spec as it is stored: no `showOn` key for all intervals (an empty list stays: no interval) and no empty style. */
+function tidySpec(spec: IndicatorSpec): IndicatorSpec {
   let out = spec;
-  if (out.hideOn && out.hideOn.length === 0) {
-    const { hideOn: _unused, ...rest } = out;
+  if ('showOn' in out && !out.showOn) {
+    const { showOn: _unused, ...rest } = out;
     void _unused;
     out = rest;
   }
@@ -559,7 +598,7 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
   const runPineIndicator = async (id: string): Promise<void> => {
     const spec = get().indicators.find((i) => i.id === id);
     if (!spec || spec.kind !== 'pine') return;
-    const { candles } = get();
+    const { candles, dataKey } = get();
     if (candles.length === 0) return;
     pineInflight.add(id);
     pineDirty.delete(id);
@@ -592,12 +631,12 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
         sameInputs({ ...now.calculation }, { ...calculation }) &&
         runIsPrefixOf(candles, get().candles)
       ) {
-        setPineRun(id, { running: true, result: outcome, candles });
+        setPineRun(id, { running: true, result: outcome, candles, dataKey });
       }
       void runPineIndicator(id);
       return;
     }
-    if (outcome.ok) setPineRun(id, { running: false, result: outcome, candles });
+    if (outcome.ok) setPineRun(id, { running: false, result: outcome, candles, dataKey });
     else setPineRun(id, { running: false, error: outcome.error });
   };
 
@@ -636,7 +675,9 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
     });
     olderSeq++;
     olderInflight = null;
-    schedulePineAll();
+    // Posting a long history to the Pine worker copies every bar: in a task of its own, not on top of the new bars'.
+    if (candles.length >= LARGE_DATA_BARS) setTimeout(schedulePineAll, 0);
+    else schedulePineAll();
   };
 
   const applyRange = (slice: Candle[], full: Candle[], range: TimeRange, fetched: boolean) => {
@@ -776,11 +817,17 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
     });
   };
 
+  /** Tape stays on only where the new market has order flow. */
+  const tapeOn = (providerId: string) => ({ tape: get().tape && orderFlowSupport(providerId) });
+
   const state: ChartState = {
     id,
     ...initial,
     pineRuns: {},
+    settingsId: null,
     selectedPineId: null,
+    tape: false,
+    tapeMicro: false,
     candles: [],
     dataKey: '',
     chartRange: null,
@@ -812,8 +859,7 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
     optStage: null,
     optResult: null,
     viewRequest: null,
-    symbolQuery: '',
-    symbolSuggestions: [],
+    toolRequest: null,
 
     setProvider(id, opts) {
       const provider = getProvider(id);
@@ -822,6 +868,7 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
         providerId: id,
         symbol: provider.defaultSymbol,
         timeframe: provider.defaultTimeframe,
+        ...tapeOn(id),
       });
       env.onPrefsChange();
       void get().loadData();
@@ -830,7 +877,7 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
 
     openWatchItem(providerId, symbol, opts) {
       stopLive();
-      set({ providerId, symbol });
+      set({ providerId, symbol, ...tapeOn(providerId) });
       env.onPrefsChange();
       void get().loadData();
       if (opts?.broadcast !== false) env.onSync(id0, { kind: 'symbol', providerId, symbol });
@@ -847,12 +894,18 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
 
     setTimeframe(tf, opts) {
       stopLive();
-      set({ timeframe: tf });
+      set({ timeframe: tf, tape: false });
       env.onPrefsChange();
       if (opts?.load !== false) {
         void get().loadData();
         if (opts?.broadcast !== false) env.onSync(id0, { kind: 'interval', timeframe: tf });
       }
+    },
+    setTape(on) {
+      set({ tape: on && orderFlowSupport(marketOf(get(), env.datasets()).providerId) });
+    },
+    setTapeMicro(on) {
+      set({ tapeMicro: on });
     },
     setBars(bars) {
       set({ bars });
@@ -868,10 +921,16 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
       get().exitReplay();
       set({ loadState: 'loading', timeframe: tf });
       try {
+        // Bars made in the page arrive without a network wait: for a long history, let the loading state paint first,
+        // and show the bars in a task after the one that made them.
+        const inPage = provider.offline && bars >= LARGE_DATA_BARS;
+        if (inPage) await afterPaint();
+        if (token !== requestToken) return;
         const candles = await provider.fetchHistory({ symbol, timeframe: tf, bars, ...sourceOpt(provider) });
+        if (inPage) await nextTask();
         if (token !== requestToken) return; // a newer load or range fetch owns the data now
         if (candles.length < 2) throw new Error(`Not enough data returned for ${symbol}.`);
-        setCandles(candles, `${provider.name} · ${symbol} · ${tf}`, null);
+        setCandles(candles, `${provider.name} · ${toPrefixed(providerId, symbol)} · ${tf}`, null);
         const s = get();
         if (s.liveWanted && provider.startLive) startStream(); // (re)connect for the new symbol/tf
         else if (s.live || liveHandle) stopLive();
@@ -964,6 +1023,14 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
       set({ viewRequest: null });
     },
 
+    requestTool(entryKey) {
+      set({ toolRequest: { key: entryKey, id: uid('tool_') } });
+    },
+
+    clearToolRequest() {
+      set({ toolRequest: null });
+    },
+
     clearData() {
       stopLive();
       dropReplay();
@@ -994,7 +1061,7 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
         ...input,
       };
       env.addDataset(dataset);
-      set({ activeDatasetId: dataset.id });
+      set({ activeDatasetId: dataset.id, ...tapeOn(dataset.source || 'dataset') });
       setCandles(dataset.candles, `Local · ${dataset.name}`, dataset.id);
       return dataset.id;
     },
@@ -1025,6 +1092,7 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
       const ds = env.datasets().find((d) => d.id === id);
       if (!ds) return;
       stopLive();
+      set(tapeOn(ds.source || 'dataset'));
       setCandles(ds.candles, `Local · ${ds.name}`, ds.id);
       env.pushToast('info', `Loaded "${ds.name}" (${ds.candles.length} bars) — charting works fully offline.`);
     },
@@ -1044,20 +1112,41 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
     },
 
     removeIndicator(id) {
-      const before = get().indicators;
-      set({
-        indicators: before.filter((i) => i.id !== id),
-        selectedPineId: nextPineSelection(before, get().selectedPineId, id),
-      });
-      setPineRun(id, null);
+      get().removeIndicators([id]);
+    },
+
+    removeIndicators(ids) {
+      let indicators = get().indicators;
+      let selectedPineId = get().selectedPineId;
+      const pineRuns = { ...get().pineRuns };
+      for (const id of ids) {
+        selectedPineId = nextPineSelection(indicators, selectedPineId, id);
+        indicators = indicators.filter((i) => i.id !== id);
+        delete pineRuns[id];
+      }
+      set({ indicators, selectedPineId, pineRuns });
       env.onPrefsChange();
+    },
+
+    replaceIndicators(specs) {
+      const indicators = specs.map(tidySpec);
+      const kept = new Set(indicators.map((i) => i.id));
+      const { selectedPineId, settingsId, pineRuns } = get();
+      set({
+        indicators,
+        selectedPineId: selectedPineId && kept.has(selectedPineId) ? selectedPineId : null,
+        settingsId: settingsId && kept.has(settingsId) ? settingsId : null,
+        pineRuns: Object.fromEntries(Object.entries(pineRuns).filter(([id]) => kept.has(id))),
+      });
+      env.onPrefsChange();
+      schedulePineAll();
     },
 
     updateIndicator(id, patch) {
       set({
         indicators: get().indicators.map((i) =>
           i.id === id
-            ? withoutEmptyHideOn({
+            ? tidySpec({
                 ...i,
                 ...patch,
                 params: { ...i.params, ...(patch.params ?? {}) },
@@ -1074,11 +1163,15 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
     restoreIndicator(id, spec) {
       const before = get().indicators.find((i) => i.id === id);
       if (!before) return;
-      const next = withoutEmptyHideOn({ ...spec, id });
+      const next = tidySpec({ ...spec, id });
       set({ indicators: get().indicators.map((i) => (i.id === id ? next : i)) });
       env.onPrefsChange();
       const same = (a: object | undefined, b: object | undefined) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
       if (next.kind === 'pine' && (next.source !== before.source || !same(next.inputs, before.inputs) || !same(next.calculation, before.calculation) || next.visible !== before.visible)) schedulePine(id);
+    },
+
+    openIndicatorSettings(id) {
+      set({ settingsId: id });
     },
 
     setPineDraft(id, text) {
@@ -1116,8 +1209,24 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
       env.onPrefsChange();
     },
 
-    setPriceScaleMode(mode) {
+    setPriceScaleMode(mode, opts) {
       set({ priceScaleMode: mode });
+      env.onPrefsChange();
+      if (opts?.broadcast !== false) env.onSync(id0, { kind: 'priceScale', mode });
+    },
+
+    setChartType(type) {
+      set({ chartType: type });
+      env.onPrefsChange();
+    },
+
+    setTpoSettings(patch) {
+      set({ tpoSettings: sanitizeTpoSettings({ ...get().tpoSettings, ...patch }) });
+      env.onPrefsChange();
+    },
+
+    setFootprintSettings(patch) {
+      set({ footprintSettings: sanitizeFootprintSettings({ ...get().footprintSettings, ...patch }) });
       env.onPrefsChange();
     },
 
@@ -1627,21 +1736,6 @@ export function createChartStore(id: string, initial: ChartInitial, env: ChartEn
         return;
       }
       startStream();
-    },
-
-    async searchSymbols(query) {
-      const provider = getProvider(get().providerId);
-      set({ symbolQuery: query });
-      if (!provider.searchSymbols) {
-        set({ symbolSuggestions: provider.popularSymbols });
-        return;
-      }
-      try {
-        const suggestions = await provider.searchSymbols(query);
-        if (get().symbolQuery === query) set({ symbolSuggestions: suggestions });
-      } catch {
-        set({ symbolSuggestions: provider.popularSymbols });
-      }
     },
   };
   // A server job this chart left running (or finished) when the tab closed shows up again.

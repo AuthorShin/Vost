@@ -22,7 +22,7 @@ function setup(provider = 'binance', symbol = 'BTCUSDT', tf = '1m') {
     timers,
     label: `${symbol} ${tf}`,
     onStatus: (e) => statuses.push(e),
-    onKline: (c, closed) => klines.push([c.time, closed]),
+    onItem: ({ candle, closed }) => klines.push([candle.time, closed]),
     onLog: (e) => logs.push(e),
     onFailure: (t) => failures.push(t),
   });
@@ -32,6 +32,35 @@ function setup(provider = 'binance', symbol = 'BTCUSDT', tf = '1m') {
 beforeEach(() => FakeWS.reset());
 
 describe('openUpstream', () => {
+  it('gives onOpen a send that writes to its own socket only', () => {
+    const timers = fakeTimers();
+    const sends: Array<(data: string) => void> = [];
+    const sock = openUpstream({
+      feed: { url: 'wss://example.test', parse: () => [], onOpen: (ctx) => sends.push(ctx.send) },
+      WebSocket: FakeWebSocket,
+      timers,
+      label: 'test',
+      onStatus: () => undefined,
+      onItem: () => undefined,
+      onLog: () => undefined,
+    });
+    const first = FakeWS.last;
+    first.open();
+    sends[0]('a');
+    expect(first.sent).toEqual(['a']);
+    first.drop();
+    sends[0]('b'); // closed
+    timers.advance(backoffMs(1));
+    const second = FakeWS.last;
+    second.open();
+    sends[0]('c'); // replaced
+    sends[1]('d');
+    expect([first.sent, second.sent]).toEqual([['a'], ['d']]);
+    sock.close();
+    sends[1]('e');
+    expect(second.sent).toEqual(['d']);
+  });
+
   it('reports connecting, then live on open', () => {
     const { statuses } = setup();
     FakeWS.last.open();
@@ -117,7 +146,7 @@ describe('openUpstream', () => {
       timers,
       label: 'x',
       onStatus: (e) => statuses.push(e.status),
-      onKline: () => undefined,
+      onItem: () => undefined,
       onLog: (e) => logs.push(e.text),
     });
     expect(logs[0]).toContain('boom');
@@ -211,7 +240,7 @@ describe('feed onOpen hook', () => {
       timers,
       label: 'x',
       onStatus: () => undefined,
-      onKline: (c) => klines.push(c.time),
+      onItem: ({ candle }) => klines.push(candle.time),
       onLog: () => undefined,
     });
     return { timers, opens, klines, closed, sock };
@@ -252,7 +281,7 @@ describe('openUpstream with an async subscribe', () => {
   const start = (feed: LiveFeed) => {
     const timers = fakeTimers();
     const logs: LiveLogEvent[] = [];
-    const sock = openUpstream({ feed, WebSocket: FakeWebSocket, timers, label: 'X 1h', onStatus: () => undefined, onKline: () => undefined, onLog: (e) => logs.push(e) });
+    const sock = openUpstream({ feed, WebSocket: FakeWebSocket, timers, label: 'X 1h', onStatus: () => undefined, onItem: () => undefined, onLog: (e) => logs.push(e) });
     return { timers, logs, sock };
   };
   const flush = async (): Promise<void> => {
@@ -306,5 +335,40 @@ describe('openUpstream with an async subscribe', () => {
     await flush();
     expect(ws.sent).toEqual(['sub']);
     expect(ws.closed).toBe(false);
+  });
+});
+
+describe('binary frames', () => {
+  const kline = (time: number) => ({ candle: { time, open: 1, high: 1, low: 1, close: 1, volume: 1 }, closed: false });
+  const start = (feed: LiveFeed) => {
+    const times: number[] = [];
+    openUpstream({ feed, WebSocket: FakeWebSocket, timers: fakeTimers(), label: 'X 1m', onStatus: () => undefined, onItem: ({ candle }) => times.push(candle.time), onLog: () => undefined });
+    FakeWS.last.open();
+    return times;
+  };
+  /** A frame of one byte: the time of its candle. */
+  const binaryFeed: LiveFeed = {
+    url: 'wss://example.test/ws',
+    parse: (raw) => [kline(Number(raw))],
+    parseBinary: (data) => [kline(data[0])],
+  };
+
+  it('sets binaryType and routes ArrayBuffer and Buffer frames to parseBinary, text to parse', () => {
+    const times = start(binaryFeed);
+    expect(FakeWS.last.binaryType).toBe('arraybuffer');
+    FakeWS.last.message(new Uint8Array([7]).buffer);
+    // A view into a larger buffer: only its own bytes count.
+    FakeWS.last.message(Buffer.from([0, 8, 0]).subarray(1, 2));
+    FakeWS.last.message('9');
+    expect(times).toEqual([7, 8, 9]);
+  });
+
+  it('a feed without parseBinary is left as it was: no binaryType, String(data) into parse', () => {
+    const seen: string[] = [];
+    start({ url: 'wss://example.test/ws', parse: (raw) => (seen.push(raw), []) });
+    expect(FakeWS.last.binaryType).toBe('blob');
+    FakeWS.last.message('text');
+    FakeWS.last.message(new Uint8Array([7]).buffer);
+    expect(seen).toEqual(['text', '[object Blob]']);
   });
 });

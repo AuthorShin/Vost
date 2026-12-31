@@ -7,7 +7,9 @@ import type { Candle } from '../../shared/market.ts';
 import type { Relay, Subscriber } from '../live/relay.ts';
 import { fakeTimers } from '../live/testing.ts';
 import type { HistoryRequest, ProviderAdapter } from '../providers/types.ts';
-import { createAlerts, type Alerts } from './index.ts';
+import { createAlerts, type Alerts, type AlertsDeps } from './index.ts';
+import { createTelegram } from './telegram.ts';
+import type { Webhook } from './webhook.ts';
 
 interface Sub {
   provider: string;
@@ -33,6 +35,9 @@ function fakeRelay() {
     relay,
     subs,
     open: () => subs.filter((s) => s.open),
+    kline: (timeframe: string, time: number, close: number, closed: boolean) => {
+      for (const s of subs) if (s.open && s.timeframe === timeframe) s.sub.onKline({ candle: { ...candle(close), time }, closed });
+    },
     push: (provider: string, symbol: string, close: number) => {
       for (const s of subs) if (s.open && s.provider === provider && s.symbol === symbol) s.sub.onKline({ candle: candle(close), closed: false });
     },
@@ -92,7 +97,7 @@ async function settle(a: Alerts) {
   await new Promise<void>((r) => setImmediate(r));
 }
 
-async function start(relay: Relay, adapters: ProviderAdapter[] = [], extra: { onTriggered?: (a: Alert) => void; pollSeconds?: number } = {}) {
+async function start(relay: Relay, adapters: ProviderAdapter[] = [], extra: Partial<Pick<AlertsDeps, 'onTriggered' | 'pollSeconds' | 'telegram' | 'webhook'>> = {}) {
   const a = await createAlerts({
     dataDir: dir,
     relay,
@@ -145,7 +150,7 @@ describe('live subscriptions', () => {
     await settle(a);
     expect(fired).toHaveLength(1);
     expect(fired[0]).toMatchObject({ id: created.id, status: 'triggered', triggerPrice: 110 });
-    expect(logs.some((l) => l.startsWith(`[alerts] fired ${created.id} binance BTCUSDT crossing-up 100 at 110`))).toBe(true);
+    expect(logs.some((l) => l.startsWith(`[alerts] fired ${created.id} binance BTCUSDT crosses-above 100 at 110 (trigger once, fireCount 1)`))).toBe(true);
   });
 
   it('a throwing listener does not stop the others or the evaluator', async () => {
@@ -272,5 +277,253 @@ describe('a provider that is gone', () => {
     }
     expect(logs.filter((l) => l.includes('stooq'))).toEqual(['[alerts] stooq AAPL.US stooq is no longer offered']);
     expect(a.service.list()[0]).toMatchObject({ provider: 'stooq', status: 'active' });
+  });
+});
+
+describe('intervals, repeats and expiry', () => {
+  const conditions = (...c: object[]) => ({ provider: 'binance', symbol: 'BTCUSDT', conditions: c });
+  const above = { kind: 'greater-than', level: 100 };
+
+  it('subscribes at the alert interval, one feed per interval', async () => {
+    const f = fakeRelay();
+    const a = await start(f.relay);
+    await a.service.create({ ...body({}), interval: '1h' });
+    await a.service.create({ ...body({}), interval: '5m' });
+    await a.service.create({ ...body({ level: 200 }), interval: '5m' });
+    expect(f.open().map((s) => s.timeframe)).toEqual(['1h', '5m']);
+  });
+
+  it('a close alert waits for the closed candle', async () => {
+    const f = fakeRelay();
+    const { fired, listener, reached } = firings();
+    const a = await start(f.relay, [], { onTriggered: listener });
+    await a.service.create({ ...conditions(above), check: 'close' });
+    f.kline('1m', 60, 150, false);
+    expect(a.service.list()[0]).toMatchObject({ status: 'active', lastPrice: null });
+    f.kline('1m', 60, 140, true);
+    await reached(1);
+    expect(fired[0].triggerPrice).toBe(140);
+  });
+
+  it('an every-time alert fires twice, telling the listeners each time', async () => {
+    const f = fakeRelay();
+    const { fired, listener, reached } = firings();
+    const a = await start(f.relay, [], { onTriggered: listener });
+    await a.service.create({ ...conditions(above), trigger: 'every-time' });
+    for (const p of [110, 120, 90, 130]) f.push('binance', 'BTCUSDT', p);
+    await reached(2);
+    await settle(a);
+    expect(fired.map((x) => [x.fireCount, x.triggerPrice])).toEqual([[1, 110], [2, 130]]);
+    expect(a.service.list()[0]).toMatchObject({ status: 'active', fireCount: 2 });
+  });
+
+  it('expires on the clock, stops the subscription and fires nothing', async () => {
+    const f = fakeRelay();
+    const { fired, listener } = firings();
+    const a = await start(f.relay, [], { onTriggered: listener });
+    const made = await a.service.create({ ...conditions(above), expiresAt: 10_000 });
+    expect(timers.delays()).toEqual([60_000]);
+    timers.advance(60_000);
+    expect(f.open()).toHaveLength(1);
+    clock = 10_000;
+    timers.advance(60_000);
+    expect(a.service.list()[0].status).toBe('expired');
+    expect(f.open()).toHaveLength(0);
+    expect(timers.pending).toBe(0);
+    await vi.waitFor(() => expect(logs).toContain(`[alerts] expired ${made.id}`));
+    await settle(a);
+    expect(JSON.parse(await readFile(path.join(dir, 'alerts.json'), 'utf8')).alerts[0].status).toBe('expired');
+    expect(fired).toHaveLength(0);
+  });
+
+  it('a price after the expiry expires the alert instead of firing it', async () => {
+    const f = fakeRelay();
+    const { fired, listener } = firings();
+    const a = await start(f.relay, [], { onTriggered: listener });
+    await a.service.create({ ...conditions(above), expiresAt: 10_000 });
+    clock = 10_000;
+    f.push('binance', 'BTCUSDT', 150);
+    expect(a.service.list()[0].status).toBe('expired');
+    await settle(a);
+    expect(fired).toHaveLength(0);
+  });
+
+  it('expires at start an alert that ran out while the server was down', async () => {
+    const first = await start(fakeRelay().relay);
+    await first.service.create({ ...conditions(above), expiresAt: 10_000 });
+    await first.stop();
+    clock = 20_000;
+    const g = fakeRelay();
+    const second = await start(g.relay);
+    expect(second.service.list()[0].status).toBe('expired');
+    expect(g.subs).toHaveLength(0);
+  });
+
+  /** Candles closing at the given prices, a minute apart. */
+  const series = (closes: number[]): Candle[] => closes.map((close, i) => ({ time: i * 60, open: close, high: close, low: close, close, volume: 0 }));
+  function historyAdapter(id: string, answer: () => Candle[]) {
+    const calls: HistoryRequest[] = [];
+    const adapter = {
+      id,
+      history: async (_ctx: unknown, req: HistoryRequest) => (calls.push(req), answer().slice(-req.bars)),
+      search: async () => [],
+    } as ProviderAdapter;
+    return { adapter, calls };
+  }
+  const rose = { kind: 'moving-up', percent: 10, bars: 3 };
+
+  it('loads a live market history once for a moving condition, and measures from it', async () => {
+    // The last candle of the answer is forming: its low close must not count.
+    const h = historyAdapter('binance', () => series([100, 101, 102, 1]));
+    const f = fakeRelay();
+    const { fired, listener, reached } = firings();
+    const a = await start(f.relay, [h.adapter], { onTriggered: listener });
+    await a.service.create({ ...conditions(rose), interval: '5m' });
+    await a.service.create({ ...conditions({ ...rose, percent: 50 }), interval: '5m' });
+    expect(h.calls).toEqual([{ symbol: 'BTCUSDT', timeframe: '5m', bars: 101 }]);
+    await new Promise<void>((r) => setImmediate(r));
+    // A later bar than the forming one of the history, so that would count had it been stored.
+    f.kline('5m', 240, 109, false);
+    f.kline('5m', 240, 111, false);
+    await reached(1);
+    await settle(a);
+    expect(fired).toHaveLength(1);
+    expect(fired[0].triggerPrice).toBe(111);
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it('does not evaluate a moving alert while its history loads, so a restart does not fire it again', async () => {
+    const h = historyAdapter('binance', () => series([100, 100, 100, 100]));
+    const first = fakeRelay();
+    const one = await start(first.relay, [h.adapter]);
+    await one.service.create({ ...conditions(rose), trigger: 'every-time' });
+    await new Promise<void>((r) => setImmediate(r));
+    first.kline('1m', 240, 120, false);
+    expect(one.service.list()[0]).toMatchObject({ fireCount: 1, held: true });
+    await one.stop();
+
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow = { ...h.adapter, history: async (...args: Parameters<ProviderAdapter['history']>) => (await gate, h.adapter.history(...args)) } as ProviderAdapter;
+    const g = fakeRelay();
+    const two = await start(g.relay, [slow]);
+    g.kline('1m', 240, 121, false); // before the history has arrived
+    release();
+    await new Promise<void>((r) => setImmediate(r));
+    g.kline('1m', 240, 122, false);
+    expect(two.service.list()[0]).toMatchObject({ fireCount: 1, held: true, lastPrice: 122 });
+  });
+
+  it('polls the interval with bars sized to the moving window, and fires from the polled window', async () => {
+    let candles = series([100, 101, 102, 103]);
+    const h = historyAdapter('yahoo', () => candles);
+    const { fired, listener, reached } = firings();
+    const a = await start(fakeRelay().relay, [h.adapter], { onTriggered: listener });
+    await a.service.create({ provider: 'yahoo', symbol: 'AAPL', conditions: [rose], interval: '5m' });
+    expect(h.calls).toEqual([{ symbol: 'AAPL', timeframe: '5m', bars: 5 }]);
+    await vi.waitFor(() => expect(a.service.list()[0].lastPrice).toBe(103));
+    candles = series([100, 101, 102, 103, 115]);
+    timers.advance(60_000);
+    await reached(1);
+    expect(fired[0].triggerPrice).toBe(115);
+  });
+
+  it('a polled instant alert only records on its first poll, whatever the bar before it did', async () => {
+    let candles = series([90, 110]);
+    const h = historyAdapter('yahoo', () => candles);
+    const { fired, listener } = firings();
+    const a = await start(fakeRelay().relay, [h.adapter], { onTriggered: listener });
+    await a.service.create(body({ provider: 'yahoo', symbol: 'AAPL' }));
+    await vi.waitFor(() => expect(a.service.list()[0].lastPrice).toBe(110));
+    // The next round reports the earlier bar again: it must not read as a fall and a new crossing.
+    candles = series([90, 111]);
+    timers.advance(60_000);
+    await vi.waitFor(() => expect(a.service.list()[0].lastPrice).toBe(111));
+    await settle(a);
+    expect(fired).toHaveLength(0);
+  });
+});
+
+describe('delivery of a firing', () => {
+  const URL_WITH_SECRET = 'https://hooks.example/SECRET-path?key=SECRET-query';
+  const every = (over: object = {}) => ({
+    provider: 'binance',
+    symbol: 'BTCUSDT',
+    conditions: [{ kind: 'greater-than', level: 100 }],
+    trigger: 'every-time',
+    note: '{{symbol}} at {{close}}',
+    notify: { webhook: URL_WITH_SECRET },
+    ...over,
+  });
+
+  function delivery(answer: () => Awaited<ReturnType<Webhook['send']>> = () => ({ ok: true })) {
+    const posts: { url: string; body: string }[] = [];
+    const texts: string[] = [];
+    const webhook: Webhook = { send: async (url, body) => (posts.push({ url, body }), answer()) };
+    const telegram = createTelegram({
+      config: { token: 't', chatId: '1' },
+      fetch: (async (_u: string, init: RequestInit) => (texts.push(JSON.parse(String(init.body)).text), Response.json({ ok: true }))) as unknown as typeof globalThis.fetch,
+    });
+    return { posts, texts, webhook, telegram };
+  }
+
+  it('fills the note from the firing candle for Telegram and the webhook, and records both', async () => {
+    const d = delivery();
+    const f = fakeRelay();
+    const a = await start(f.relay, [], d);
+    const made = await a.service.create(every());
+    f.push('binance', 'BTCUSDT', 110);
+    expect(a.service.list()[0].message).toBe('BTCUSDT at 110');
+    await vi.waitFor(() => expect(a.service.list()[0]).toMatchObject({ telegram: 'sent', webhook: 'sent' }));
+    expect(d.texts).toEqual(['Vost alert: BTCUSDT (Binance) is above 100 - now 110. Note: BTCUSDT at 110']);
+    expect(d.posts.map((p) => p.url)).toEqual([URL_WITH_SECRET]);
+    expect(JSON.parse(d.posts[0].body)).toMatchObject({ text: d.texts[0], alert: { id: made.id, price: 110 } });
+    expect(logs.filter((l) => l.includes('webhook'))).toEqual([`[alerts] ${made.id} webhook to hooks.example sent`]);
+    await vi.waitFor(async () => expect(JSON.parse(await readFile(path.join(dir, 'alerts.json'), 'utf8')).alerts[0]).toMatchObject({ message: 'BTCUSDT at 110', webhook: 'sent' }));
+  });
+
+  it('records a failure with its reason and logs it once', async () => {
+    const d = delivery(() => ({ ok: false, reason: 'HTTP 404' }));
+    const f = fakeRelay();
+    const a = await start(f.relay, [], d);
+    const made = await a.service.create(every());
+    f.push('binance', 'BTCUSDT', 110);
+    await vi.waitFor(() => expect(a.service.list()[0]).toMatchObject({ webhook: 'failed', webhookError: 'HTTP 404', telegram: 'sent' }));
+    expect(logs.filter((l) => l.includes('webhook'))).toEqual([`[alerts] ${made.id} webhook to hooks.example failed: HTTP 404`]);
+    expect(logs.join('\n')).not.toContain('SECRET');
+  });
+
+  it('a second firing drops what the first one left before its own delivery', async () => {
+    let fail = true;
+    const d = delivery(() => (fail ? { ok: false, reason: 'HTTP 404' } : { ok: true }));
+    const f = fakeRelay();
+    const firing: Alert[] = [];
+    const a = await start(f.relay, [], { ...d, onTriggered: (x) => firing.push(x) });
+    await a.service.create(every());
+    f.push('binance', 'BTCUSDT', 110);
+    await vi.waitFor(() => expect(a.service.list()[0].webhook).toBe('failed'));
+    fail = false;
+    f.push('binance', 'BTCUSDT', 90);
+    f.push('binance', 'BTCUSDT', 120);
+    const after = a.service.list()[0];
+    expect(after).toMatchObject({ fireCount: 2, message: 'BTCUSDT at 120' });
+    expect(after).not.toHaveProperty('webhook');
+    expect(after).not.toHaveProperty('webhookError');
+    expect(after).not.toHaveProperty('telegram');
+    await vi.waitFor(() => expect(a.service.list()[0].webhook).toBe('sent'));
+    expect(a.service.list()[0]).not.toHaveProperty('webhookError');
+    expect(firing.map((x) => x.message)).toEqual(['BTCUSDT at 110', 'BTCUSDT at 120']);
+  });
+
+  it('an alert without a webhook or a note records neither field', async () => {
+    const d = delivery();
+    const f = fakeRelay();
+    const a = await start(f.relay, [], d);
+    await a.service.create(every({ notify: {}, note: '' }));
+    f.push('binance', 'BTCUSDT', 110);
+    await vi.waitFor(() => expect(a.service.list()[0].telegram).toBe('sent'));
+    expect(a.service.list()[0]).not.toHaveProperty('webhook');
+    expect(a.service.list()[0]).not.toHaveProperty('message');
+    expect(d.posts).toHaveLength(0);
   });
 });
